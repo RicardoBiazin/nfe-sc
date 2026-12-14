@@ -256,3 +256,18 @@ def test_aba_notas_sincroniza_recebidas_e_filtra_por_origem(janela):
     n._sincronizar_recebidas()
     esperar()
     assert any(t == "information" and "a partir das" in x for t, x in janela.avisos), janela.avisos
+
+
+def test_copiar_chave_da_nota(janela):
+    from nfe_sc.banco import Banco
+    e = janela._empresa_atual()
+    chave = "42261264475095000182550010000000011411174092"
+    janela.banco.inserir_nota(empresa_id=e.id, ambiente="homologacao", serie="1", n_nf=1, chave=chave,
+                              situacao="autorizada", dest_nome="CLIENTE", v_nf="10.00")
+    n = janela.aba_notas
+    n.recarregar()
+    assert n.tabela.item(0, 9).text() == chave                      # coluna "Chave de acesso"
+    n.tabela.selectRow(0)
+    n._copiar_chave()
+    assert QApplication.clipboard().text() == chave
+    assert "copiada" in n.status.text()

@@ -5,7 +5,7 @@ from typing import Callable
 
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -21,7 +21,7 @@ CORES = {"autorizada": "#2e9b4d", "cancelada": "#8a8f98", "rejeitada": "#d9483b"
          "indefinida": "#d08a1a", "pendente": "#d08a1a"}
 COLUNAS = [("Situação", "situacao"), ("Origem", "origem"), ("Nº", "n_nf"), ("Série", "serie"),
            ("Emissão", "dh_emissao"), ("Cliente / fornecedor", "dest_nome"), ("UF", "dest_uf"),
-           ("Valor", "v_nf"), ("Protocolo", "protocolo"), ("Mensagem", "mensagem")]
+           ("Valor", "v_nf"), ("Protocolo", "protocolo"), ("Chave de acesso", "chave"), ("Mensagem", "mensagem")]
 
 
 class AbaNotas(QWidget):
@@ -66,6 +66,7 @@ class AbaNotas(QWidget):
         linha = QHBoxLayout()
         for rot, fn in (("DANFE (PDF)", self._danfe), ("Salvar XML", self._salvar_xml),
                         ("Reconsultar", self._reconsultar), ("Duplicar nota", self._duplicar),
+                        ("Copiar chave", self._copiar_chave),
                         ("Cancelar NF-e", self._cancelar), ("Carta de correção", self._carta)):
             b = QPushButton(rot); b.clicked.connect(fn); linha.addWidget(b); self.botoes[rot] = b
         linha.addStretch(1)
@@ -132,6 +133,17 @@ class AbaNotas(QWidget):
                 "Nenhuma nota neste ambiente. As notas que o programa emite aparecem aqui sozinhas. Para trazer as "
                 "recebidas (compras): 'Sincronizar recebidas'. Para trazer as emitidas em outro lugar: "
                 "'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
+
+    def _copiar_chave(self):
+        """Copia a chave de acesso (44 dígitos, sem espaços) para a área de transferência."""
+        n = self._selecionada()
+        if not n:
+            return
+        if not n["chave"]:
+            QMessageBox.information(self, "Chave de acesso", "Essa nota ainda não tem chave de acesso.")
+            return
+        QApplication.clipboard().setText(n["chave"])
+        self.status.setText(f"Chave da NF-e nº {n['n_nf']} copiada: {n['chave']}")
 
     def _selecionada(self):
         i = self.tabela.currentRow()
