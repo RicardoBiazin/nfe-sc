@@ -34,11 +34,12 @@ intermediário e sem mensalidade.
    (não precisa instalar Python).
 2. **Nova empresa**: CNPJ (o botão busca os dados na Receita), **inscrição estadual de SC**, regime,
    endereço e o **certificado A1 (.pfx)** da empresa. A senha vai para o Cofre de Credenciais do Windows.
-3. Comece em **Homologação** (ambiente de testes da SEFAZ, sem valor fiscal). A NF-e de teste sai com o
+3. Se a empresa já emitia NF-e por outro sistema, ajuste o **Próximo nº da NF-e** (e a série) em *Configurar empresa*: número repetido volta como rejeição 539.
+4. Comece em **Homologação** (ambiente de testes da SEFAZ, sem valor fiscal). A NF-e de teste sai com o
    aviso "sem valor fiscal" no nome do destinatário e no primeiro item.
-4. **Emitir NF-e**: preencha, confira e clique em *Emitir*. A nota autorizada aparece em **Notas**, com
+5. **Emitir NF-e**: preencha, confira e clique em *Emitir*. A nota autorizada aparece em **Notas**, com
    DANFE e XML.
-5. Só mude para **Produção** depois de emitir e conferir notas em homologação. Em produção o programa
+6. Só mude para **Produção** depois de emitir e conferir notas em homologação. Em produção o programa
    pede confirmação a cada emissão.
 
 ### Antes de emitir (vale para qualquer emissor de NF-e)

@@ -1,5 +1,11 @@
 # Histórico
 
+## 0.1.1 — 14/12/2026
+
+- README avisa do **Próximo nº da NF-e**: quem já emitia por outro sistema deve ajustar o número (e a série)
+  em *Configurar empresa*, senão a SEFAZ devolve 539 (duplicidade).
+- Ciclo completo conferido em homologação (veja a 0.1.0, abaixo).
+
 ## 0.1.0 — 14/12/2026
 
 Primeira versão.
@@ -13,5 +19,6 @@ Primeira versão.
 - Rejeição devolve o número; duplicidade não.
 - Interface: Emitir, Notas, Cadastros (produtos e clientes), consulta de CNPJ e CEP, quatro temas, log
   de falhas (`falhas.log`).
-- Testado contra o ambiente de homologação da SVRS: status do serviço, transporte SOAP/mTLS e a
-  cadeia ICP-Brasil do servidor. A emissão chega até a validação de cadastro (IE x CNPJ).
+- Testado contra o ambiente de homologação da SVRS com uma empresa real do Simples (IE ativa e
+  credenciada): status, emissão autorizada (cStat 100), reconsulta, carta de correção, DANFE,
+  cancelamento e inutilização.
