@@ -1,0 +1,160 @@
+"""Conferências locais antes de enviar à SEFAZ (o resto, a SEFAZ devolve com o código da rejeição)."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from .banco import Empresa
+from .chave import cnpj_valido, cpf_valido, so_digitos
+from .modelos import CSOSN, MEIOS_PAGAMENTO, DadosNota, Destinatario, q2
+from .tabelas import UF_POR_CODIGO
+
+UFS = set(UF_POR_CODIGO.values())
+
+
+def destino(empresa: Empresa, dest: Destinatario) -> str:
+    """idDest: 1 operação interna, 2 interestadual, 3 exterior."""
+    if dest.uf == "EX":
+        return "3"
+    return "1" if dest.uf == empresa.uf else "2"
+
+
+def cfop_sugerido(tipo: str, id_dest: str, ind_ie_dest: str) -> str:
+    """CFOP de venda: revenda (5102/6102/6108) ou produção própria (5101/6101/6107).
+
+    Fora do estado, para consumidor final não contribuinte (indIEDest 9) o CFOP é 6108 (revenda)
+    ou 6107 (produção própria); para contribuinte, 6102 ou 6101.
+    """
+    producao = tipo == "producao"
+    if id_dest == "1":
+        return "5101" if producao else "5102"
+    if id_dest == "3":
+        return "7101" if producao else "7102"
+    if ind_ie_dest == "9":
+        return "6107" if producao else "6108"
+    return "6101" if producao else "6102"
+
+
+def responsavel_tecnico(e: Empresa) -> dict[str, str]:
+    """infRespTec: quem fez o software. Sem cadastro próprio, a empresa responde por ele."""
+    return {"cnpj": so_digitos(e.resp_cnpj) or so_digitos(e.cnpj),
+            "contato": (e.resp_contato or e.razao).strip(),
+            "email": (e.resp_email or e.email).strip(),
+            "fone": so_digitos(e.resp_fone) or so_digitos(e.fone)}
+
+
+def validar_empresa(e: Empresa) -> list[str]:
+    erros = []
+    r = responsavel_tecnico(e)
+    if not cnpj_valido(r["cnpj"]):
+        erros.append("CNPJ do responsável técnico inválido.")
+    if len(r["contato"]) < 2 or "@" not in r["email"] or not 6 <= len(r["fone"]) <= 14:
+        erros.append("A SEFAZ exige responsável técnico: informe e-mail e telefone da empresa "
+                     "(ou os do responsável técnico) em 'Configurar empresa'.")
+    if not cnpj_valido(e.cnpj):
+        erros.append("CNPJ da empresa inválido.")
+    if not e.razao.strip():
+        erros.append("Informe a razão social da empresa.")
+    if not so_digitos(e.ie):
+        erros.append("Informe a inscrição estadual (IE) da empresa: a NF-e é do ICMS e exige IE.")
+    if e.crt not in ("1", "2", "4"):
+        erros.append("Esta versão emite só para Simples Nacional / MEI (CRT 1, 2 ou 4).")
+    for campo, rotulo in (("logradouro", "logradouro"), ("numero", "número"), ("bairro", "bairro")):
+        if not getattr(e, campo).strip():
+            erros.append(f"Informe o {rotulo} do endereço da empresa.")
+    if len(e.c_mun) != 7 or not e.c_mun.isdigit() or not e.c_mun.startswith("42"):
+        erros.append("Município da empresa: código IBGE de 7 dígitos de Santa Catarina (42xxxxx).")
+    if len(so_digitos(e.cep)) != 8:
+        erros.append("CEP da empresa precisa ter 8 dígitos.")
+    if not e.serie.isdigit() or not 0 <= int(e.serie) <= 999:
+        erros.append("Série deve ser um número de 0 a 999.")
+    return erros
+
+
+def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
+    erros = validar_empresa(e)
+    dest = d.destinatario
+    doc = so_digitos(dest.documento)
+    if len(doc) == 11:
+        if not cpf_valido(doc):
+            erros.append("CPF do destinatário inválido.")
+    elif len(doc) == 14:
+        if not cnpj_valido(doc):
+            erros.append("CNPJ do destinatário inválido.")
+    else:
+        erros.append("Informe o CPF (11 dígitos) ou CNPJ (14) do destinatário.")
+    if not dest.nome.strip():
+        erros.append("Informe o nome do destinatário.")
+    if dest.uf not in UFS and dest.uf != "EX":
+        erros.append("UF do destinatário inválida.")
+    if len(dest.c_mun) != 7 or not dest.c_mun.isdigit():
+        erros.append("Município do destinatário: código IBGE de 7 dígitos.")
+    elif dest.uf in UFS and UF_POR_CODIGO.get(dest.c_mun[:2]) != dest.uf:
+        erros.append("O município do destinatário não é da UF informada.")
+    if len(so_digitos(dest.cep)) != 8:
+        erros.append("CEP do destinatário precisa ter 8 dígitos.")
+    for campo, rotulo in (("logradouro", "logradouro"), ("numero", "número"), ("bairro", "bairro")):
+        if not getattr(dest, campo).strip():
+            erros.append(f"Informe o {rotulo} do destinatário.")
+    if dest.ind_ie_dest == "1" and not so_digitos(dest.ie):
+        erros.append("Destinatário contribuinte do ICMS precisa da inscrição estadual.")
+    if dest.ind_ie_dest == "9" and so_digitos(dest.ie):
+        erros.append("Destinatário não contribuinte não informa inscrição estadual.")
+    if len(doc) == 11 and dest.ind_ie_dest != "9":
+        erros.append("Pessoa física é sempre não contribuinte (indicador de IE 9).")
+
+    if not d.itens:
+        erros.append("Inclua ao menos um item.")
+    id_dest = destino(e, dest)
+    for n, i in enumerate(d.itens, 1):
+        p = f"Item {n}: "
+        if not i.descricao.strip():
+            erros.append(p + "informe a descrição.")
+        if len(so_digitos(i.ncm)) != 8:
+            erros.append(p + "NCM precisa ter 8 dígitos.")
+        if i.quantidade <= 0:
+            erros.append(p + "quantidade deve ser maior que zero.")
+        if i.valor_unit <= 0:
+            erros.append(p + "valor unitário deve ser maior que zero.")
+        if not i.unidade.strip():
+            erros.append(p + "informe a unidade.")
+        if len(i.cfop) != 4 or not i.cfop.isdigit():
+            erros.append(p + "CFOP precisa ter 4 dígitos.")
+        elif i.cfop[0] != {"1": "5", "2": "6", "3": "7"}[id_dest]:
+            erros.append(p + f"CFOP {i.cfop} não combina com a operação "
+                         f"({'dentro do estado (5xxx)' if id_dest == '1' else 'interestadual (6xxx)' if id_dest == '2' else 'exterior (7xxx)'}).")
+        if i.csosn not in CSOSN:
+            erros.append(p + f"CSOSN {i.csosn} não suportado nesta versão ({', '.join(CSOSN)}).")
+        if i.csosn == "101" and not 0 < i.p_cred_sn <= 100:
+            erros.append(p + "CSOSN 101 exige o percentual de crédito do Simples (pCredSN).")
+        if i.origem not in "012345678" or len(i.origem) != 1:
+            erros.append(p + "origem da mercadoria deve ser de 0 a 8.")
+        if i.cest and len(so_digitos(i.cest)) != 7:
+            erros.append(p + "CEST precisa ter 7 dígitos.")
+        if i.ean not in ("", "SEM GTIN") and len(so_digitos(i.ean)) not in (8, 12, 13, 14):
+            erros.append(p + "código de barras deve ter 8, 12, 13 ou 14 dígitos (ou SEM GTIN).")
+        if i.desconto < 0 or i.desconto > i.valor_produto:
+            erros.append(p + "desconto inválido.")
+
+    total = d.totais()["vNF"]
+    if d.itens and total <= 0:
+        erros.append("O valor total da nota precisa ser maior que zero.")
+    if d.ind_pres not in ("1", "2", "3", "4", "5", "9"):
+        erros.append("Indicador de presença inválido.")
+    if d.ind_intermed == "1":
+        if not cnpj_valido(d.intermediador_cnpj):
+            erros.append("Intermediador: informe o CNPJ da plataforma (marketplace).")
+    pagos = sum((p.valor for p in d.pagamentos), Decimal(0))
+    if not d.pagamentos:
+        erros.append("Informe a forma de pagamento (use 'Sem pagamento' se não houver).")
+    for p in d.pagamentos:
+        if p.tipo not in MEIOS_PAGAMENTO:
+            erros.append(f"Forma de pagamento {p.tipo} desconhecida.")
+        if p.tipo == "99" and len(p.descricao.strip()) < 2:
+            erros.append("Pagamento 'Outros' exige a descrição.")
+        if p.tipo == "90" and p.valor != 0:
+            erros.append("'Sem pagamento' deve ter valor zero.")
+    if d.pagamentos and not any(p.tipo == "90" for p in d.pagamentos) and q2(pagos) < total:
+        erros.append(f"O total dos pagamentos (R$ {pagos}) é menor que o da nota (R$ {total}).")
+    if len(d.info_complementar) > 4500:
+        erros.append("Informações complementares muito longas.")
+    return erros

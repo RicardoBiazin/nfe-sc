@@ -1,0 +1,295 @@
+"""Montagem do XML da NF-e (modelo 55, leiaute 4.00) para o Simples Nacional.
+
+Só o que a venda de mercadoria no Simples precisa: ICMS por CSOSN (101, 102, 103, 300, 400, 500),
+PIS/COFINS "outras operações" (CST 49) zerados e sem IPI. Regime normal (CRT 3) não é emitido aqui.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+from lxml import etree
+
+from . import VERSAO
+from .banco import Empresa
+from .chave import montar_chave, novo_c_nf, so_digitos
+from .config import COD_UF, NS_NFE, VERSAO_LEIAUTE
+from .modelos import ZERO, DadosNota, Item, Pagamento, q2
+from .regras import destino, responsavel_tecnico
+
+AVISO_HOMOLOG_DEST = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+AVISO_HOMOLOG_ITEM = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+TEXTO_SIMPLES = ("DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. "
+                 "NAO GERA DIREITO A CREDITO FISCAL DE IPI.")
+
+
+def _q(nome: str) -> str:
+    return f"{{{NS_NFE}}}{nome}"
+
+
+def E(pai, nome: str, texto=None, **attrs):
+    el = etree.SubElement(pai, _q(nome))
+    if texto is not None:
+        el.text = str(texto)
+    for k, v in attrs.items():
+        el.set(k, v)
+    return el
+
+
+def d2(v: Decimal) -> str:
+    return f"{q2(Decimal(v))}"
+
+
+def d4(v: Decimal) -> str:
+    return f"{Decimal(v).quantize(Decimal('0.0001'))}"
+
+
+def unitario(v: Decimal) -> str:
+    """vUnCom: de 2 a 10 casas decimais, sem zeros sobrando."""
+    inteiro, _, frac = f"{Decimal(v):f}".partition(".")
+    frac = frac.rstrip("0").ljust(2, "0")[:10]
+    return f"{inteiro}.{frac}"
+
+
+def _texto(s: str, limite: int) -> str:
+    """Remove quebras de linha/espaços duplicados (a SEFAZ rejeita) e corta no limite."""
+    return " ".join((s or "").split())[:limite]
+
+
+def _endereco(pai, nome: str, logradouro, numero, complemento, bairro, c_mun, municipio, uf, cep, fone):
+    e = E(pai, nome)
+    E(e, "xLgr", _texto(logradouro, 60))
+    E(e, "nro", _texto(numero, 60))
+    if complemento.strip():
+        E(e, "xCpl", _texto(complemento, 60))
+    E(e, "xBairro", _texto(bairro, 60))
+    E(e, "cMun", c_mun)
+    E(e, "xMun", _texto(municipio, 60))
+    E(e, "UF", uf)
+    E(e, "CEP", so_digitos(cep))
+    E(e, "cPais", "1058")
+    E(e, "xPais", "BRASIL")
+    f = so_digitos(fone)
+    if 6 <= len(f) <= 14:
+        E(e, "fone", f)
+    return e
+
+
+def _icms(imposto, item: Item):
+    icms = E(imposto, "ICMS")
+    c = item.csosn
+    if c == "101":
+        g = E(icms, "ICMSSN101")
+        E(g, "orig", item.origem); E(g, "CSOSN", c)
+        E(g, "pCredSN", f"{item.p_cred_sn.quantize(Decimal('0.0001'))}")
+        E(g, "vCredICMSSN", d2(item.valor_credito_sn))
+    elif c in ("102", "103", "300", "400"):
+        g = E(icms, "ICMSSN102")
+        E(g, "orig", item.origem); E(g, "CSOSN", c)
+    elif c == "500":
+        g = E(icms, "ICMSSN500")
+        E(g, "orig", item.origem); E(g, "CSOSN", c)
+    else:
+        raise ValueError(f"CSOSN {c} não suportado.")
+
+
+def _item(inf, n: int, item: Item, homologacao: bool):
+    det = E(inf, "det", nItem=str(n))
+    prod = E(det, "prod")
+    E(prod, "cProd", _texto(item.codigo, 60))
+    gtin = item.ean if item.ean and item.ean != "SEM GTIN" else "SEM GTIN"
+    E(prod, "cEAN", gtin)
+    E(prod, "xProd", AVISO_HOMOLOG_ITEM if homologacao and n == 1 else _texto(item.descricao, 120))
+    E(prod, "NCM", so_digitos(item.ncm))
+    if item.cest:
+        E(prod, "CEST", so_digitos(item.cest))
+        E(prod, "indEscala", "S")
+    E(prod, "CFOP", item.cfop)
+    E(prod, "uCom", _texto(item.unidade, 6))
+    E(prod, "qCom", d4(item.quantidade))
+    E(prod, "vUnCom", unitario(item.valor_unit))
+    E(prod, "vProd", d2(item.valor_produto))
+    E(prod, "cEANTrib", gtin)
+    E(prod, "uTrib", _texto(item.unidade, 6))
+    E(prod, "qTrib", d4(item.quantidade))
+    E(prod, "vUnTrib", unitario(item.valor_unit))
+    for tag, valor in (("vFrete", item.frete), ("vSeg", item.seguro), ("vDesc", item.desconto),
+                       ("vOutro", item.outras)):
+        if valor:
+            E(prod, tag, d2(valor))
+    E(prod, "indTot", "1")
+    imposto = E(det, "imposto")
+    _icms(imposto, item)
+    pis = E(E(imposto, "PIS"), "PISOutr")
+    E(pis, "CST", "49"); E(pis, "vBC", "0.00"); E(pis, "pPIS", "0.0000"); E(pis, "vPIS", "0.00")
+    cof = E(E(imposto, "COFINS"), "COFINSOutr")
+    E(cof, "CST", "49"); E(cof, "vBC", "0.00"); E(cof, "pCOFINS", "0.0000"); E(cof, "vCOFINS", "0.00")
+
+
+def _pagamentos(inf, dados: DadosNota, v_nf: Decimal):
+    pag = E(inf, "pag")
+    pago = ZERO
+    for p in dados.pagamentos:
+        det = E(pag, "detPag")
+        if p.tipo != "90":
+            E(det, "indPag", "0")
+        E(det, "tPag", p.tipo)
+        if p.tipo == "99":
+            E(det, "xPag", _texto(p.descricao, 60))
+        E(det, "vPag", d2(p.valor))
+        if p.tipo in ("03", "04"):
+            card = E(det, "card")
+            E(card, "tpIntegra", p.tp_integra)
+        pago += p.valor
+    if q2(pago) > v_nf:
+        E(pag, "vTroco", d2(pago - v_nf))
+
+
+def _transporte(inf, dados: DadosNota):
+    t = dados.transporte
+    transp = E(inf, "transp")
+    E(transp, "modFrete", t.modalidade)
+    if t.modalidade != "9" and t.nome.strip():
+        tr = E(transp, "transporta")
+        doc = so_digitos(t.documento)
+        if len(doc) == 14:
+            E(tr, "CNPJ", doc)
+        elif len(doc) == 11:
+            E(tr, "CPF", doc)
+        E(tr, "xNome", _texto(t.nome, 60))
+        if so_digitos(t.ie):
+            E(tr, "IE", so_digitos(t.ie))
+        if t.endereco.strip():
+            E(tr, "xEnder", _texto(t.endereco, 60))
+        if t.municipio.strip():
+            E(tr, "xMun", _texto(t.municipio, 60))
+        if t.uf:
+            E(tr, "UF", t.uf)
+    if t.modalidade != "9" and t.volumes:
+        vol = E(transp, "vol")
+        E(vol, "qVol", str(t.volumes))
+        if t.especie.strip():
+            E(vol, "esp", _texto(t.especie, 60))
+        if t.peso_liquido:
+            E(vol, "pesoL", f"{t.peso_liquido.quantize(Decimal('0.001'))}")
+        if t.peso_bruto:
+            E(vol, "pesoB", f"{t.peso_bruto.quantize(Decimal('0.001'))}")
+
+
+def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
+               c_nf: str | None = None, agora: dt.datetime | None = None):
+    """Devolve (elemento <NFe> sem assinatura, chave de acesso, cNF)."""
+    if empresa.crt not in ("1", "2", "4"):
+        raise ValueError("Esta versão emite só para Simples Nacional / MEI.")
+    homologacao = tp_amb == "2"
+    agora = dados.data_emissao or agora or dt.datetime.now().astimezone()
+    if agora.tzinfo is None:
+        agora = agora.astimezone()
+    c_nf = c_nf or novo_c_nf(n_nf)
+    serie = int(empresa.serie)
+    chave = montar_chave(COD_UF, agora.strftime("%y%m"), so_digitos(empresa.cnpj), "55", serie, n_nf,
+                         "1", c_nf)
+    dest = dados.destinatario
+    id_dest = destino(empresa, dest)
+    totais = dados.totais()
+
+    nfe = etree.Element(_q("NFe"), nsmap={None: NS_NFE})
+    inf = E(nfe, "infNFe", versao=VERSAO_LEIAUTE, Id=f"NFe{chave}")
+
+    ide = E(inf, "ide")
+    E(ide, "cUF", COD_UF)
+    E(ide, "cNF", c_nf)
+    E(ide, "natOp", _texto(dados.natureza or empresa.natureza_padrao, 60))
+    E(ide, "mod", "55")
+    E(ide, "serie", str(serie))
+    E(ide, "nNF", str(n_nf))
+    E(ide, "dhEmi", agora.isoformat(timespec="seconds"))
+    E(ide, "tpNF", "1")
+    E(ide, "idDest", id_dest)
+    E(ide, "cMunFG", empresa.c_mun)
+    E(ide, "tpImp", "1")
+    E(ide, "tpEmis", "1")
+    E(ide, "cDV", chave[-1])
+    E(ide, "tpAmb", tp_amb)
+    E(ide, "finNFe", "1")
+    E(ide, "indFinal", "1")
+    E(ide, "indPres", dados.ind_pres)
+    if dados.ind_pres in ("2", "3", "4", "9"):
+        E(ide, "indIntermed", "1" if dados.ind_intermed == "1" else "0")
+    E(ide, "procEmi", "0")
+    E(ide, "verProc", f"NFe_SC {VERSAO}")
+
+    emit = E(inf, "emit")
+    E(emit, "CNPJ", so_digitos(empresa.cnpj))
+    E(emit, "xNome", _texto(empresa.razao, 60))
+    if empresa.fantasia.strip():
+        E(emit, "xFant", _texto(empresa.fantasia, 60))
+    _endereco(emit, "enderEmit", empresa.logradouro, empresa.numero, empresa.complemento,
+              empresa.bairro, empresa.c_mun, empresa.municipio, empresa.uf, empresa.cep, empresa.fone)
+    E(emit, "IE", so_digitos(empresa.ie))
+    if empresa.im.strip():
+        E(emit, "IM", _texto(empresa.im, 15))
+    E(emit, "CRT", empresa.crt)
+
+    d = E(inf, "dest")
+    doc = so_digitos(dest.documento)
+    E(d, "CNPJ" if len(doc) == 14 else "CPF", doc)
+    E(d, "xNome", AVISO_HOMOLOG_DEST if homologacao else _texto(dest.nome, 60))
+    _endereco(d, "enderDest", dest.logradouro, dest.numero, dest.complemento, dest.bairro,
+              dest.c_mun, dest.municipio, dest.uf, dest.cep, dest.fone)
+    E(d, "indIEDest", dest.ind_ie_dest)
+    if dest.ind_ie_dest == "1" and so_digitos(dest.ie):
+        E(d, "IE", so_digitos(dest.ie))
+    if dest.email.strip():
+        E(d, "email", _texto(dest.email, 60))
+
+    for n, item in enumerate(dados.itens, 1):
+        _item(inf, n, item, homologacao)
+
+    total = E(E(inf, "total"), "ICMSTot")
+    for tag in ("vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
+        E(total, tag, "0.00")
+    E(total, "vProd", d2(totais["vProd"]))
+    E(total, "vFrete", d2(totais["vFrete"]))
+    E(total, "vSeg", d2(totais["vSeg"]))
+    E(total, "vDesc", d2(totais["vDesc"]))
+    for tag in ("vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS"):
+        E(total, tag, "0.00")
+    E(total, "vOutro", d2(totais["vOutro"]))
+    E(total, "vNF", d2(totais["vNF"]))
+
+    _transporte(inf, dados)
+    _pagamentos(inf, dados, totais["vNF"])
+
+    if dados.ind_pres in ("2", "3", "4", "9") and dados.ind_intermed == "1":
+        im = E(inf, "infIntermed")
+        E(im, "CNPJ", so_digitos(dados.intermediador_cnpj))
+        E(im, "idCadIntTran", _texto(dados.intermediador_id, 60) or "NAO INFORMADO")
+
+    texto = [TEXTO_SIMPLES]
+    if any(i.csosn == "101" for i in dados.itens):
+        texto = ["DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NAO GERA DIREITO A "
+                 f"CREDITO FISCAL DE IPI. PERMITE O APROVEITAMENTO DO CREDITO DE ICMS NO VALOR DE "
+                 f"R$ {d2(totais['vCredSN'])}, NOS TERMOS DO ART. 23 DA LC 123."]
+    if dados.info_complementar.strip():
+        texto.append(dados.info_complementar.strip())
+    adic = E(inf, "infAdic")
+    if dados.info_fisco.strip():
+        E(adic, "infAdFisco", _texto(dados.info_fisco, 2000))
+    E(adic, "infCpl", _texto(" ".join(texto), 5000))
+
+    r = responsavel_tecnico(empresa)         # a SEFAZ rejeita (972) NF-e sem responsável técnico
+    rt = E(inf, "infRespTec")
+    E(rt, "CNPJ", r["cnpj"])
+    E(rt, "xContato", _texto(r["contato"], 60))
+    E(rt, "email", _texto(r["email"], 60))
+    E(rt, "fone", r["fone"])
+    return nfe, chave, c_nf
+
+
+def nfe_proc(nfe: etree._Element, prot_nfe: etree._Element) -> bytes:
+    """<nfeProc>: a NF-e assinada + o protocolo de autorização (o XML que vale como nota)."""
+    proc = etree.Element(_q("nfeProc"), nsmap={None: NS_NFE}, versao=VERSAO_LEIAUTE)
+    proc.append(etree.fromstring(etree.tostring(nfe)))
+    proc.append(etree.fromstring(etree.tostring(prot_nfe)))
+    return etree.tostring(proc, xml_declaration=True, encoding="UTF-8")

@@ -1,0 +1,26 @@
+# Certificados e segredos: nunca versionar
+*.pfx
+*.p12
+*.pem
+!recursos/cadeia_icp_brasil.pem
+*.key
+.env
+.env.*
+
+# Dados locais
+*.db
+*.db-wal
+*.db-shm
+dados/
+NFe_simulada*.xml
+DANFE_*.pdf
+falhas.log
+
+# Python / build
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+dist_unico/

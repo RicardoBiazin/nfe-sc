@@ -1,0 +1,29 @@
+# NFe_SC
+
+App desktop (PySide6) para emitir NF-e modelo 55 (leiaute 4.00) em Santa Catarina, Simples/MEI, direto na
+SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios em testes e exemplos.
+
+## Comandos
+
+- Testes: `.\.venv\Scripts\python -m pytest -q` (sem rede; a interface roda offscreen)
+- Interface: `.\.venv\Scripts\python main.py`
+- Executável: `.\.venv\Scripts\pyinstaller --noconfirm nfe_sc_unico.spec` (arquivo único, `dist\NFe_SC.exe`)
+  e `nfe_sc.spec` (pasta). Conferir com `dist\NFe_SC.exe --autoteste resultado.txt` e abrindo a janela.
+
+## Mapa
+
+- `xml_nfe.py` monta a NFe (ordem do XSD); `assinatura.py` XMLDSig próprio; `validacao.py` XSD
+- `mensagens.py` consulta/lote/eventos/inutilização; `sefaz.py` SOAP 1.2 + mTLS (cadeia ICP-Brasil em `recursos/`)
+- `servico.py` Emissor: emitir, reconsultar, cancelar, CC-e, inutilizar; `regras.py` conferências locais
+- `banco.py` SQLite em `%LOCALAPPDATA%\NFe_SC` (env `NFE_SC_DADOS` sobrepõe); `cofre.py` senha do A1 no keyring
+- `consultas.py` CNPJ/CEP (testes nunca vão à rede: conftest troca `consultas._get`)
+- `danfe.py` BrazilFiscalReport; `schemas/` XSD oficiais (não editar à mão)
+
+## Armadilhas já resolvidas
+
+- O servidor da SVRS usa AC SERPRO SSLv1 (raiz ICP-Brasil v10): sem `recursos/cadeia_icp_brasil.pem` o TLS falha.
+- A SEFAZ rejeita (972) NF-e sem `infRespTec`; por padrão a empresa é a responsável técnica.
+- Em homologação o `xNome` do destinatário e o `xProd` do item 1 têm texto fixo.
+- Rejeição devolve o número (`devolver_numero`), por isso `notas` não tem UNIQUE em (série, nº).
+- Testes de assinatura em SOAP: ler `nfeDadosMsg` como documento próprio (a C14N inclui os namespaces do envelope).
+- Homologação valida IE x CNPJ (231): só autoriza com IE real do emitente.
