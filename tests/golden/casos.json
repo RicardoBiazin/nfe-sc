@@ -1,0 +1,63 @@
+{
+  "_aviso": "Casos de referência COMPARTILHADOS com o HubB2C (src/lib/nfe/golden/). Dados fictícios. Mudou regra fiscal ou o XML aqui? Regenere (python -m tests.golden.gerar) e copie esta pasta para o Hub (e vice-versa).",
+  "empresa": {
+    "cnpj": "11222333000181", "razao": "EMPRESA DE TESTE LTDA", "fantasia": "TESTE", "ie": "255000000", "im": "",
+    "crt": "1", "logradouro": "RUA DOS EXEMPLOS", "numero": "100", "complemento": "", "bairro": "CENTRO",
+    "c_mun": "4205407", "municipio": "Florianopolis", "uf": "SC", "cep": "88010000", "fone": "4833334444",
+    "email": "teste@exemplo.com", "serie": "1", "natureza_padrao": "Venda de mercadoria",
+    "resp_cnpj": "", "resp_contato": "", "resp_email": "", "resp_fone": ""
+  },
+  "casos": [
+    {
+      "nome": "venda_pf_pr_homologacao",
+      "tp_amb": "2", "n_nf": 25, "c_nf": "87654321", "agora": "2026-12-14T10:30:00-03:00",
+      "dados": {
+        "destinatario": {"documento": "12345678909", "nome": "FULANO DE TAL (FICTICIO)", "ind_ie_dest": "9", "ie": "",
+          "logradouro": "AVENIDA DE TESTE", "numero": "200", "complemento": "", "bairro": "CENTRO", "c_mun": "4106902",
+          "municipio": "Curitiba", "uf": "PR", "cep": "80010000", "fone": "", "email": "fulano@exemplo.com"},
+        "itens": [{"codigo": "CAM-001", "descricao": "Camiseta de malha de algodao", "ncm": "61091000", "cfop": "6108",
+          "quantidade": "2", "valor_unit": "59.90", "unidade": "UN", "origem": "0", "csosn": "102"}],
+        "pagamentos": [{"tipo": "17", "valor": "119.80"}]
+      }
+    },
+    {
+      "nome": "venda_pj_sc_producao_frete_troco",
+      "tp_amb": "1", "n_nf": 3, "c_nf": "00012345", "agora": "2026-12-14T09:05:07-03:00",
+      "dados": {
+        "destinatario": {"documento": "11444777000161", "nome": "JOSÉ & FILHOS LTDA", "ind_ie_dest": "1", "ie": "255111222",
+          "logradouro": "RUA DAS FLORES", "numero": "S/N", "complemento": "Sala 2", "bairro": "CENTRO", "c_mun": "4205407",
+          "municipio": "Florianopolis", "uf": "SC", "cep": "88010000", "fone": "(48) 3333-4444", "email": ""},
+        "itens": [
+          {"codigo": "CAM-001", "descricao": "Camiseta de malha de algodao", "ncm": "61091000", "cfop": "5102",
+           "quantidade": "3", "valor_unit": "50.00", "unidade": "UN", "origem": "0", "csosn": "102", "frete": "6.67", "ean": "7891234567895"},
+          {"codigo": "BON-9", "descricao": "Boné <aba reta> \"onça\"", "ncm": "65050090", "cfop": "5102",
+           "quantidade": "1", "valor_unit": "35.00", "unidade": "UN", "origem": "1", "csosn": "500", "cest": "2800100", "frete": "3.33", "desconto": "5.00"}
+        ],
+        "pagamentos": [{"tipo": "01", "valor": "200.00"}],
+        "transporte": {"modalidade": "0", "nome": "TRANSPORTADORA EXEMPLO", "documento": "11444777000161", "ie": "",
+          "endereco": "RUA DA CARGA 1", "municipio": "Florianopolis", "uf": "SC", "volumes": 2, "especie": "CAIXA",
+          "peso_liquido": "1.5", "peso_bruto": "1.8"},
+        "info_complementar": "Pedido 123.\nObrigado   pela compra.",
+        "natureza": "Venda de producao do estabelecimento"
+      }
+    },
+    {
+      "nome": "marketplace_csosn101_cartao_intermediador",
+      "tp_amb": "2", "n_nf": 7, "c_nf": "55555555", "agora": "2026-12-15T23:59:59-03:00",
+      "dados": {
+        "destinatario": {"documento": "12345678909", "nome": "FULANO DE TAL (FICTICIO)", "ind_ie_dest": "9", "ie": "",
+          "logradouro": "AVENIDA DE TESTE", "numero": "200", "complemento": "", "bairro": "CENTRO", "c_mun": "4106902",
+          "municipio": "Curitiba", "uf": "PR", "cep": "80010000", "fone": "41999998888", "email": "fulano@exemplo.com"},
+        "itens": [
+          {"codigo": "CAM-001", "descricao": "Camiseta de malha de algodao", "ncm": "61091000", "cfop": "6108",
+           "quantidade": "2", "valor_unit": "59.90", "unidade": "UN", "origem": "0", "csosn": "101", "p_cred_sn": "1.25"},
+          {"codigo": "REG-2", "descricao": "Regata básica", "ncm": "61091000", "cfop": "6108",
+           "quantidade": "1", "valor_unit": "30.00", "unidade": "UN", "origem": "0", "csosn": "101", "p_cred_sn": "1.25"}
+        ],
+        "pagamentos": [{"tipo": "03", "valor": "100.00", "tp_integra": "2"}, {"tipo": "17", "valor": "49.80"}],
+        "ind_intermed": "1", "intermediador_cnpj": "11444777000161", "intermediador_id": "LOJA-123",
+        "info_complementar": "Pedido 987 do marketplace.", "info_fisco": "Texto ao fisco."
+      }
+    }
+  ]
+}

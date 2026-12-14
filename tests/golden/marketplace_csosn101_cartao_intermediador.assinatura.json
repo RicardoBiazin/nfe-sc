@@ -1,0 +1,6 @@
+{
+  "chave": "42261211222333000181550010000000071555555558",
+  "digest": "SVLrVUb6NwHv8FP5m39hI9OoOdc=",
+  "signedinfo_c14n": "<SignedInfo xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"></CanonicalizationMethod><SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"></SignatureMethod><Reference URI=\"#NFe42261211222333000181550010000000071555555558\"><Transforms><Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"></Transform><Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"></Transform></Transforms><DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"></DigestMethod><DigestValue>SVLrVUb6NwHv8FP5m39hI9OoOdc=</DigestValue></Reference></SignedInfo>",
+  "infnfe_c14n_sha1": "SVLrVUb6NwHv8FP5m39hI9OoOdc="
+}

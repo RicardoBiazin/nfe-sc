@@ -27,3 +27,15 @@ SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios e
 - Rejeição devolve o número (`devolver_numero`), por isso `notas` não tem UNIQUE em (série, nº).
 - Testes de assinatura em SOAP: ler `nfeDadosMsg` como documento próprio (a C14N inclui os namespaces do envelope).
 - Homologação valida IE x CNPJ (231): só autoriza com IE real do emitente.
+
+## Espelho com o HubB2C (regra do dono, 14/12/2026)
+
+O HubB2C (`V:\DEV\HubB2C`, repo privado) tem um porte em TypeScript deste emissor (`src/lib/nfe/`). **Mudou algo fiscal
+aqui (XML, assinatura, regras, mensagens, SEFAZ)? Refaça no Hub, e vice-versa.** A trava são os goldens em
+`tests/golden/` (dados fictícios, nada de produção): `casos.json` gera `<caso>.xml` (NFe sem assinatura, `verProc` = GOLDEN)
+e `<caso>.assinatura.json` (chave, digest, SignedInfo canonizada). Fluxo:
+- `.\.venv\Scripts\python -m tests.golden.gerar` regenera os arquivos (o `test_golden.py` falha se estiverem velhos);
+- copie `tests/golden/` para `V:\DEV\HubB2C\src\lib\nfe\golden\` e rode `npx vitest run src/lib/nfe` no Hub até passar;
+- `recursos/cadeia_icp_brasil.pem` e `recursos/municipios_ibge*` alimentam `icp.ts` e `municipios-ibge.ts` do Hub (gerados; refazer a cópia se mudarem).
+O Hub não valida XSD em tempo de execução (os XSD ficam só aqui) e usa um DANFE próprio simplificado.
+

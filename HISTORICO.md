@@ -1,5 +1,12 @@
 # Histórico
 
+## Sem versão nova — 14/12/2026
+
+- **Testes de referência (golden)** em `tests/golden/`: 3 casos fictícios (venda PF interestadual em homologação; PJ SC em produção
+  com frete, desconto, transporte, troco e acentos; CSOSN 101 com cartão e intermediador). Guardam o XML sem assinatura e o digest e
+  a SignedInfo canonizada. Servem de trava para o porte em TypeScript dentro do HubB2C: os dois emissores têm de gerar o mesmo
+  XML. Regra de espelho no CLAUDE.md. Nenhuma mudança no programa (sem novo .exe).
+
 ## 0.1.2 — 14/12/2026
 
 - **Valor pago e troco**: a tela mostra "Produtos + frete = Total da nota" e, no pagamento, o que sobra
