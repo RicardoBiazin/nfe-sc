@@ -1,2 +1,3 @@
 *.bat text eol=crlf
 *.pem text eol=lf
+tests/golden/* -text
