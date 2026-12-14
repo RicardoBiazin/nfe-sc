@@ -1,5 +1,11 @@
 # Histórico
 
+## 0.3.2 — 14/12/2026
+
+- **Chave de acesso à vista**: coluna *Chave de acesso* na lista de notas, botão **Copiar chave** (44 dígitos, sem
+  espaços, para colar em consultas e no contador) e a mensagem de autorização mostra a chave em grupos de 4.
+  A chave é gerada sozinha na emissão (UF, AAMM, CNPJ, modelo, série, número, cNF e dígito verificador).
+
 ## 0.3.1 — 14/12/2026
 
 - **Frete "próprio" com transportadora (rejeição 848)**: na primeira nota em produção, o frete foi marcado como

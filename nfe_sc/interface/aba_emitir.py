@@ -431,7 +431,9 @@ class AbaEmitir(QWidget):
         if r.situacao == "autorizada":
             self._guardar_cliente(dados.destinatario)
             QMessageBox.information(self, "NF-e autorizada",
-                                    f"NF-e nº {r.n_nf} autorizada.\n\nProtocolo: {r.protocolo}\nChave: {r.chave}")
+                                    f"NF-e nº {r.n_nf} autorizada.\n\nProtocolo: {r.protocolo}\n"
+                                    f"Chave de acesso: {' '.join(r.chave[i:i + 4] for i in range(0, 44, 4))}\n\n"
+                                    "Na aba Notas: 'Copiar chave', DANFE e XML.")
             self.emitida.emit()
         elif r.situacao == "indefinida":
             QMessageBox.warning(self, "Situação indefinida",
