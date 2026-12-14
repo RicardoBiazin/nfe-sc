@@ -17,6 +17,7 @@ SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios e
 - `servico.py` Emissor: emitir, reconsultar, cancelar, CC-e, inutilizar; `regras.py` conferências locais
 - `banco.py` SQLite em `%LOCALAPPDATA%\NFe_SC` (env `NFE_SC_DADOS` sobrepõe); `cofre.py` senha do A1 no keyring
 - `consultas.py` CNPJ/CEP (testes nunca vão à rede: conftest troca `consultas._get`)
+- `importar.py` importa XML/ZIP/pasta e consulta chave (a SEFAZ não entrega XML ao emitente: DistDFe dá 641)
 - `danfe.py` BrazilFiscalReport; `schemas/` XSD oficiais (não editar à mão)
 
 ## Armadilhas já resolvidas

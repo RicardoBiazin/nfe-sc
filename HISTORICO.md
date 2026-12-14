@@ -1,5 +1,17 @@
 # Histórico
 
+## 0.2.0 — 14/12/2026
+
+- **Trazer notas emitidas em outro lugar** (portal, outro sistema, contador), na aba Notas:
+  - **Importar XML/ZIP…** e **Importar pasta…**: lê os `-procNFe.xml` (inclusive dentro de .zip e subpastas),
+    lista a nota com o DANFE, e aplica os cancelamentos/cartas (`procEventoNFe`) no fim do lote. Recusa XML de
+    outro CNPJ, sem protocolo ou de rejeição; não mexe na numeração. *Duplicar nota* funciona em nota importada.
+  - **Consultar chave…**: confirma na SEFAZ a situação (autorizada/cancelada/denegada) de uma ou mais chaves e as
+    lista; sem o XML não há DANFE, e importar o XML depois completa a nota.
+- A SEFAZ **não entrega** o XML da NF-e ao emitente (Distribuição DF-e: "641 - NF-e indisponível para o
+  emitente"; a consulta por chave só devolve o protocolo): por isso não existe "sincronizar" como no NFS-e.
+- Lista vazia explica como trazer as notas.
+
 ## 0.1.3 — 14/12/2026
 
 - **Rejeição 539 (número já usado por outra NF-e, chave diferente)** agora rejeita a nota e **não devolve o número**

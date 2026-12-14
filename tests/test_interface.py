@@ -206,3 +206,23 @@ def test_falhas_vao_para_o_log(tmp_path, monkeypatch):
         faulthandler.disable()
     texto = caminho.read_text(encoding="utf-8")
     assert "aberto NFe SC" in texto and "quebrou no slot" in texto
+
+
+def test_aba_notas_importa_xml_e_mostra_na_lista(janela, tmp_path):
+    from nfe_sc import assinatura, xml_nfe
+    from nfe_sc.interface import aba_notas
+    from lxml import etree
+    from .helpers import prot_nfe, venda_pf_pr
+    e = janela._empresa_atual()
+    cert = cofre.certificado_ativo(janela.banco, e)
+    nfe, chave, _ = xml_nfe.montar_nfe(e, venda_pf_pr(), 77, "2")
+    assinatura.assinar(nfe, "infNFe", cert)
+    arq = tmp_path / "nfe-procNFe.xml"
+    arq.write_bytes(xml_nfe.nfe_proc(nfe, etree.fromstring(prot_nfe(chave))))
+    n = janela.aba_notas
+    assert "Importar XML" in " ".join(n.botoes) and "Nenhuma nota neste ambiente" in n.status.text()
+    n._rodar_importacao([str(arq)])
+    esperar()
+    assert any(t == "information" and "1 importada" in x for t, x in janela.avisos), janela.avisos
+    assert n.tabela.rowCount() == 1 and n.tabela.item(0, 1).text() == "77"
+    assert n.tabela.item(0, 0).text() == "autorizada"

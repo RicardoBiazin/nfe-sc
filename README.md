@@ -21,6 +21,8 @@ intermediário e sem mensalidade.
   cartão, boleto…), presença do comprador, intermediador (marketplace) e informações complementares.
 - CFOP sugerido pelo destino e pelo tipo (revenda 5102/6102/6108; produção própria 5101/6101/6107).
 - **Consultar CNPJ** (Receita) e **CEP** para preencher o destinatário; cadastro de clientes e produtos.
+- **Trazer notas emitidas em outro lugar**: *Importar XML/ZIP/pasta* (traz tudo, com DANFE) ou *Consultar
+  chave* (confirma a situação na SEFAZ). A SEFAZ não devolve o XML ao emitente, então não há "sincronizar".
 - **Notas**: situação, DANFE em PDF (layout da NT 2026.010), XML autorizado, **reconsultar**,
   **cancelar**, **carta de correção**, **duplicar** e **inutilizar** numeração.
 - Rejeição não consome número; nota sem resposta fica "indefinida" e o *Reconsultar* resolve

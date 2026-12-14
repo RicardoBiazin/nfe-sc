@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog
                                QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from .. import importar
 from ..banco import Banco, Empresa
 from ..config import AMBIENTES, pasta_dados
 from ..modelos import DadosNota, dados_de_json
@@ -64,9 +65,21 @@ class AbaNotas(QWidget):
                         ("Cancelar NF-e", self._cancelar), ("Carta de correção", self._carta)):
             b = QPushButton(rot); b.clicked.connect(fn); linha.addWidget(b); self.botoes[rot] = b
         linha.addStretch(1)
+        # Notas emitidas fora do programa (portal, outro sistema, contador)
+        linha_trazer = QHBoxLayout()
+        linha_trazer.addWidget(QLabel("Trazer notas emitidas em outro lugar:"))
+        for rot, fn, dica in (
+                ("Importar XML/ZIP…", self._importar, "NF-e autorizadas (arquivos -procNFe.xml ou .zip); traz o DANFE junto"),
+                ("Importar pasta…", self._importar_pasta, "Todos os XML e ZIP de uma pasta, inclusive subpastas"),
+                ("Consultar chave…", self._consultar_chaves, "Confirma na SEFAZ a situação de notas pela chave de "
+                 "acesso (sem o XML não há DANFE)")):
+            b = QPushButton(rot); b.setToolTip(dica); b.clicked.connect(fn)
+            linha_trazer.addWidget(b); self.botoes[rot] = b
+        linha_trazer.addStretch(1)
         self.status = QLabel()
         raiz = QVBoxLayout(self)
-        raiz.addLayout(topo); raiz.addWidget(self.tabela, 1); raiz.addLayout(linha); raiz.addWidget(self.status)
+        raiz.addLayout(topo); raiz.addWidget(self.tabela, 1); raiz.addLayout(linha)
+        raiz.addLayout(linha_trazer); raiz.addWidget(self.status)
 
     # ------------------------------------------------------------ lista
     def mostrar_ambiente(self, nome: str):
@@ -99,6 +112,10 @@ class AbaNotas(QWidget):
                 self.tabela.setItem(r, c, it)
         autorizadas = sum(float(n["v_nf"]) for n in self.linhas if n["situacao"] == "autorizada")
         self.status.setText(f"{len(self.linhas)} nota(s). Autorizadas: R$ {moeda(autorizadas)}")
+        if not self.linhas and emp:
+            self.status.setText(
+                "Nenhuma nota neste ambiente. As notas que o programa emite aparecem aqui sozinhas; para trazer "
+                "as emitidas em outro lugar use 'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
 
     def _selecionada(self):
         i = self.tabela.currentRow()
@@ -202,6 +219,48 @@ class AbaNotas(QWidget):
             return
         self._com_emissor(lambda em: em.carta_correcao(n["id"], texto), "Carta de correção",
                           lambda r: QMessageBox.information(self, "Carta de correção", r.mensagem or r.c_stat))
+
+    # ------------------------------------------------------------ notas de fora
+    def _importar(self):
+        arqs, _ = QFileDialog.getOpenFileNames(self, "Importar NF-e", "", "NF-e (*.xml *.zip)")
+        if arqs:
+            self._rodar_importacao(arqs)
+
+    def _importar_pasta(self):
+        pasta = QFileDialog.getExistingDirectory(self, "Pasta com os XML das NF-e")
+        if pasta:
+            self._rodar_importacao([pasta])
+
+    def _rodar_importacao(self, caminhos):
+        emp = self.obter_empresa()
+        if not emp:
+            return
+        em_segundo_plano(lambda: importar.importar_arquivos(self.banco, emp, caminhos), self._importou,
+                         lambda e: mostrar_erro(self, e, "Importar NF-e"))
+
+    def _consultar_chaves(self):
+        em = self.obter_emissor()
+        if not em:
+            return
+        texto, ok = QInputDialog.getMultiLineText(
+            self, "Consultar chave", "Chave(s) de acesso (44 dígitos), uma por linha.\n"
+            f"A consulta usa o ambiente da empresa ({em.amb.rotulo}):")
+        if not ok or not texto.strip():
+            return
+        em_segundo_plano(lambda: importar.registrar_chaves(self.banco, em.empresa, em.sefaz, texto),
+                         self._importou, lambda e: mostrar_erro(self, e, "Consultar chave"))
+
+    def _importou(self, resumo):
+        if resumo.ambiente:
+            self.mostrar_ambiente(resumo.ambiente)
+        else:
+            self.recarregar()
+        msg = resumo.texto()
+        if resumo.problemas:
+            msg += "\n\n" + "\n".join(resumo.problemas[:15])
+            if len(resumo.problemas) > 15:
+                msg += f"\n… e mais {len(resumo.problemas) - 15}."
+        (QMessageBox.warning if resumo.problemas else QMessageBox.information)(self, "Notas trazidas", msg)
 
     def _duplicar(self):
         n = self._selecionada()
