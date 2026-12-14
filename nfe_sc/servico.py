@@ -20,7 +20,9 @@ from .sefaz import ClienteSefaz, ErroSefaz, filho, sessao_mtls, texto
 # Códigos de autorização / denegação / duplicidade (Manual de Orientação do Contribuinte)
 AUTORIZADA = ("100", "150")
 DENEGADA = ("110", "301", "302", "303")
-DUPLICIDADE = ("204", "539")
+DUPLICIDADE = ("204",)
+# 539: o número já é de OUTRA NF-e (chave diferente): rejeita e NÃO devolve o número (está ocupado).
+NUMERO_OCUPADO = "539"
 CANCELAMENTO_OK = ("135", "155")
 CCE_OK = ("135", "136")
 
@@ -30,7 +32,8 @@ DICAS = {
     "280": "Certificado digital inválido para a SEFAZ (precisa ser A1 ICP-Brasil).",
     "281": "Certificado digital vencido.",
     "209": "A inscrição estadual (IE) da empresa não confere com o cadastro da SEFAZ.",
-    "539": "Número já usado por outra NF-e com chave diferente: use 'Reconsultar' ou outro número.",
+    "539": "O número já foi usado por outra NF-e (chave diferente), por exemplo emitida em outro sistema. "
+           "Ajuste o próximo número em Configurar empresa e emita de novo.",
 }
 
 
@@ -167,14 +170,15 @@ class Emissor:
                              mensagem=_msg(c, motivo))
         if c in DUPLICIDADE:
             return self._indefinida(nota_id, _msg(c, motivo) + " Use 'Reconsultar' para conferir.")
-        return self._rejeitada(nota_id, c, motivo)
+        return self._rejeitada(nota_id, c, motivo, devolver=c != NUMERO_OCUPADO)
 
-    def _rejeitada(self, nota_id: int, c_stat: str, motivo: str) -> Resultado:
-        """Rejeição não consome o número: se ele foi o último reservado, volta o contador."""
+    def _rejeitada(self, nota_id: int, c_stat: str, motivo: str, devolver: bool = True) -> Resultado:
+        """Rejeição não consome o número: se ele foi o último reservado, volta o contador (exceto 539)."""
         nota = self.banco.nota(nota_id)
         msg = _msg(c_stat, motivo)
         self.banco.atualizar_nota(nota_id, situacao="rejeitada", c_stat=c_stat, mensagem=msg)
-        self.banco.devolver_numero(nota["empresa_id"], nota["ambiente"], nota["serie"], nota["n_nf"])
+        if devolver:
+            self.banco.devolver_numero(nota["empresa_id"], nota["ambiente"], nota["serie"], nota["n_nf"])
         return Resultado(nota_id, "rejeitada", nota["chave"], nota["n_nf"], c_stat=c_stat, mensagem=msg)
 
     def _indefinida(self, nota_id: int, motivo: str) -> Resultado:

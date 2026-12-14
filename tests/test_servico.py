@@ -46,17 +46,24 @@ def test_emitir_autorizada_sincrona(banco, empresa, certificado):
 
 
 def test_rejeicao_nao_consome_numero(banco, empresa, certificado):
-    s = SefazFalsa(); s.rota("NFeAutorizacao4", autoriza("539", "Rejeicao: erro de teste"))
+    s = SefazFalsa(); s.rota("NFeAutorizacao4", autoriza("204", "Rejeicao: Duplicidade de NF-e"))
     s2 = SefazFalsa(); s2.rota("NFeAutorizacao4", autoriza("225", "Rejeicao: Falha no Schema XML"))
     em = emissor(banco, empresa, certificado, s2)
     r = em.emitir(venda_pf_pr())
     assert r.situacao == "rejeitada" and "225" in r.mensagem
     assert banco.proximo_numero(empresa.id, "homologacao", "1") == 1     # número devolvido
-    # duplicidade (204/539) NÃO devolve: a SEFAZ pode já ter essa nota
+    # duplicidade (204) NÃO devolve: a SEFAZ pode já ter essa nota
     em = emissor(banco, empresa, certificado, s)
     r2 = em.emitir(venda_pf_pr())
     assert r2.situacao == "indefinida"
     assert banco.proximo_numero(empresa.id, "homologacao", "1") == 2
+
+
+def test_numero_ocupado_539_rejeita_sem_devolver(banco, empresa, certificado):
+    s = SefazFalsa(); s.rota("NFeAutorizacao4", autoriza("539", "Rejeicao: Duplicidade de NF-e, com diferenca na Chave de Acesso"))
+    r = emissor(banco, empresa, certificado, s).emitir(venda_pf_pr())
+    assert r.situacao == "rejeitada" and "próximo número" in r.mensagem
+    assert banco.proximo_numero(empresa.id, "homologacao", "1") == 2     # número ocupado: não volta
 
 
 def test_rejeicao_do_lote(banco, empresa, certificado):

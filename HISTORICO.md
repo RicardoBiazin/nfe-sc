@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.1.3 — 14/12/2026
+
+- **Rejeição 539 (número já usado por outra NF-e, chave diferente)** agora rejeita a nota e **não devolve o número**
+  (ele está ocupado), em vez de deixá-la "indefinida" sem saída. A mensagem manda ajustar o próximo número em
+  *Configurar empresa*. Só a 204 (duplicidade com a mesma chave) segue "indefinida" para Reconsultar. Achado ao
+  emitir pelo HubB2C em homologação com os mesmos CNPJ/série/número 1 já usados aqui.
+- Testes de referência (golden) compartilhados com o porte em TypeScript (ver "Sem versão nova" abaixo).
+
 ## Sem versão nova — 14/12/2026
 
 - **Testes de referência (golden)** em `tests/golden/`: 3 casos fictícios (venda PF interestadual em homologação; PJ SC em produção
