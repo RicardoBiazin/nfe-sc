@@ -146,9 +146,21 @@ def _importar_nfe_proc(banco: Banco, empresa: Empresa, proc, resumo: Resumo) -> 
     ide = inf.find(_q("ide"))
     if _t(ide, "mod") != "55":
         raise ValueError(f"modelo {_t(ide, 'mod')} (só NF-e modelo 55)")
-    cnpj = _t(inf, "emit/CNPJ")
-    if cnpj != so_digitos(empresa.cnpj):
-        raise ValueError(f"NF-e emitida por outro CNPJ ({cnpj}), não por {empresa.cnpj}")
+    meu = so_digitos(empresa.cnpj)
+    cnpj_emit, cnpj_dest = _t(inf, "emit/CNPJ"), _t(inf, "dest/CNPJ")
+    if cnpj_emit == meu:
+        origem = "emitida"
+    elif cnpj_dest == meu:
+        origem = "recebida"
+    else:
+        raise ValueError(f"NF-e de outro emitente ({cnpj_emit}) e outro destinatário ({cnpj_dest or 'PF'}): "
+                         f"não é de {empresa.cnpj}")
+    if origem == "emitida":
+        contra = (_t(inf, "dest/CNPJ") or _t(inf, "dest/CPF"), _t(inf, "dest/xNome"), _t(inf, "dest/enderDest/UF"))
+        dados = dados_para_json(dados_de_nfe(nfe))
+    else:                                      # recebida: a contraparte é o emitente (fornecedor)
+        contra = (cnpj_emit, _t(inf, "emit/xNome"), _t(inf, "emit/enderEmit/UF"))
+        dados = None
     c_stat = _t(prot, "infProt/cStat")
     if c_stat in AUTORIZADA:
         situacao = "autorizada"
@@ -168,20 +180,18 @@ def _importar_nfe_proc(banco: Banco, empresa: Empresa, proc, resumo: Resumo) -> 
             resumo.ja_existiam += 1
             return "ja_existia"
         # nota que só tinha a chave consultada: agora tem o XML completo
-        banco.atualizar_nota(existente["id"], nfe_xml=nfe_xml, proc_xml=proc_xml,
-                             dados_json=dados_para_json(dados_de_nfe(nfe)),
-                             dest_doc=_t(inf, "dest/CNPJ") or _t(inf, "dest/CPF"),
-                             dest_nome=_t(inf, "dest/xNome"), dest_uf=_t(inf, "dest/enderDest/UF"),
+        banco.atualizar_nota(existente["id"], nfe_xml=nfe_xml, proc_xml=proc_xml, dados_json=dados,
+                             dest_doc=contra[0], dest_nome=contra[1], dest_uf=contra[2], origem=origem,
+                             mensagem=_t(prot, "infProt/xMotivo"),
                              situacao=existente["situacao"] if existente["situacao"] == "cancelada" else situacao)
         resumo.atualizadas += 1
         return "atualizada"
     banco.inserir_nota(
         empresa_id=empresa.id, ambiente=ambiente, serie=str(int(_t(ide, "serie") or 0)), n_nf=int(_t(ide, "nNF")),
-        chave=chave, situacao=situacao, dest_doc=_t(inf, "dest/CNPJ") or _t(inf, "dest/CPF"),
-        dest_nome=_t(inf, "dest/xNome"), dest_uf=_t(inf, "dest/enderDest/UF"),
+        chave=chave, situacao=situacao, origem=origem, dest_doc=contra[0], dest_nome=contra[1], dest_uf=contra[2],
         v_nf=_t(inf, "total/ICMSTot/vNF") or "0", dh_emissao=_t(ide, "dhEmi"), c_stat=c_stat,
         protocolo=_t(prot, "infProt/nProt"), mensagem=_t(prot, "infProt/xMotivo"),
-        nfe_xml=nfe_xml, proc_xml=proc_xml, dados_json=dados_para_json(dados_de_nfe(nfe)))
+        nfe_xml=nfe_xml, proc_xml=proc_xml, dados_json=dados)
     resumo.importadas += 1
     return "importada"
 
@@ -191,14 +201,14 @@ def _importar_evento(banco: Banco, empresa: Empresa, evento, ret, xml: bytes, re
         raise ValueError("evento sem o retorno da SEFAZ (use o arquivo 'procEventoNFe')")
     inf = evento.find(_q("infEvento"))
     chave, tipo = _t(inf, "chNFe"), _t(inf, "tpEvento")
-    if _t(inf, "CNPJ") != so_digitos(empresa.cnpj):
-        raise ValueError("evento de outro CNPJ")
     c_stat = _t(ret, "infEvento/cStat")
     if c_stat not in EVENTO_OK:
         raise ValueError(f"evento não registrado pela SEFAZ ({c_stat})")
     nota = banco.nota_por_chave(chave)
     if not nota:
         raise ValueError("evento de uma NF-e que ainda não está no programa (importe a NF-e antes)")
+    if nota["origem"] == "emitida" and _t(inf, "CNPJ") != so_digitos(empresa.cnpj):
+        raise ValueError("evento de outro CNPJ")
     n_seq = int(_t(inf, "nSeqEvento") or 1)
     descr = _t(inf, "detEvento/xJust") or _t(inf, "detEvento/xCorrecao") or _t(inf, "detEvento/descEvento")
     banco.inserir_evento(chave, tipo, n_seq, c_stat, _t(ret, "infEvento/nProt"), descr, xml)

@@ -18,6 +18,8 @@ SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios e
 - `banco.py` SQLite em `%LOCALAPPDATA%\NFe_SC` (env `NFE_SC_DADOS` sobrepõe); `cofre.py` senha do A1 no keyring
 - `consultas.py` CNPJ/CEP (testes nunca vão à rede: conftest troca `consultas._get`)
 - `importar.py` importa XML/ZIP/pasta e consulta chave (a SEFAZ não entrega XML ao emitente: DistDFe dá 641)
+- `recebidas.py` Distribuição DF-e (NSU, regra de 1 h, 656) e ciência 210210; hosts do Ambiente Nacional em
+  `config.py` (`www1`/`hom1.nfe.fazenda.gov.br`; o `www.nfe…` é só o portal e falha no TLS)
 - `danfe.py` BrazilFiscalReport; `schemas/` XSD oficiais (não editar à mão)
 
 ## Armadilhas já resolvidas

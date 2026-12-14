@@ -65,13 +65,14 @@ def _dh_evento(agora: dt.datetime | None = None) -> str:
 
 
 def evento(tp_amb: str, cnpj: str, chave: str, tipo: str, n_seq: int, descricao: str,
-           det: dict[str, str], id_lote: int = 1, agora: dt.datetime | None = None) -> etree._Element:
+           det: dict[str, str], id_lote: int = 1, agora: dt.datetime | None = None,
+           c_orgao: str = COD_UF) -> etree._Element:
     """<envEvento> com um <evento> sem assinatura (assinar 'infEvento' depois)."""
     env = _raiz("envEvento", "1.00")
     _el(env, "idLote", str(id_lote))
     ev = _el(env, "evento", versao="1.00")
     inf = _el(ev, "infEvento", Id=f"ID{tipo}{chave}{n_seq:02d}")
-    _el(inf, "cOrgao", COD_UF)
+    _el(inf, "cOrgao", c_orgao)
     _el(inf, "tpAmb", tp_amb)
     _el(inf, "CNPJ", so_digitos(cnpj))
     _el(inf, "chNFe", chave)
@@ -95,6 +96,26 @@ def carta_correcao(tp_amb, cnpj, chave, correcao, n_seq=1, agora=None):
     return evento(tp_amb, cnpj, chave, "110110", n_seq, "Carta de Correcao",
                   {"xCorrecao": " ".join(correcao.split()), "xCondUso": COND_USO_CCE},
                   agora=agora)
+
+
+def ciencia_da_operacao(tp_amb: str, cnpj_destinatario: str, chave: str, n_seq: int = 1, agora=None):
+    """Manifestação do destinatário 210210: dá ciência da NF-e (libera o XML completo para o destinatário)."""
+    return evento(tp_amb, cnpj_destinatario, chave, "210210", n_seq, "Ciencia da Operacao", {},
+                  agora=agora, c_orgao="91")
+
+
+def distribuicao_nsu(tp_amb: str, cnpj: str, ult_nsu: int) -> etree._Element:
+    r = _raiz("distDFeInt", "1.01")
+    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", so_digitos(cnpj))
+    _el(_el(r, "distNSU"), "ultNSU", f"{ult_nsu:015d}")
+    return r
+
+
+def distribuicao_chave(tp_amb: str, cnpj: str, chave: str) -> etree._Element:
+    r = _raiz("distDFeInt", "1.01")
+    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", so_digitos(cnpj))
+    _el(_el(r, "consChNFe"), "chNFe", chave)
+    return r
 
 
 def inutilizacao(tp_amb: str, cnpj: str, serie: int, n_ini: int, n_fin: int, justificativa: str,

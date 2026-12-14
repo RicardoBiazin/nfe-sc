@@ -18,6 +18,10 @@ SCHEMAS = {
     "inutNFe": ("nfe", "inutNFe_v4.00.xsd"),
     "evento_110111": ("evento_cancel", "envEventoCancNFe_v1.00.xsd"),
     "evento_110110": ("evento_cce", "envCCe_v1.00.xsd"),
+    "evento_210210": ("evento_mde", "envConfRecebto_v1.00.xsd"),
+    "distDFeInt": ("dist_dfe", "distDFeInt_v1.01.xsd"),
+    "resNFe": ("dist_dfe", "resNFe_v1.01.xsd"),
+    "retDistDFeInt": ("dist_dfe", "retDistDFeInt_v1.01.xsd"),
 }
 
 

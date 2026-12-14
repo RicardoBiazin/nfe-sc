@@ -26,11 +26,17 @@ class Ambiente:
     tp_amb: str          # 1 = Produção, 2 = Homologação
     base: str
     rotulo: str
+    an_dist: str = ""        # Distribuição DF-e (Ambiente Nacional): notas recebidas
+    an_evento: str = ""      # Recepção de evento do Ambiente Nacional: manifestação do destinatário
 
 
 HOMOLOGACAO = Ambiente("homologacao", "2", "https://nfe-homologacao.svrs.rs.gov.br/ws",
-                       "Homologação (testes, sem valor fiscal)")
-PRODUCAO = Ambiente("producao", "1", "https://nfe.svrs.rs.gov.br/ws", "Produção")
+                       "Homologação (testes, sem valor fiscal)",
+                       "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
+                       "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx")
+PRODUCAO = Ambiente("producao", "1", "https://nfe.svrs.rs.gov.br/ws", "Produção",
+                    "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
+                    "https://www1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx")
 AMBIENTES = {a.nome: a for a in (HOMOLOGACAO, PRODUCAO)}
 
 # serviço -> (caminho no servidor, nome do serviço no WSDL, operação)

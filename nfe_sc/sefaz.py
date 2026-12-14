@@ -80,17 +80,18 @@ class ClienteSefaz:
     def url(self, servico: str) -> str:
         return f"{self.amb.base}/{SERVICOS[servico][0]}"
 
-    def _chamar(self, servico: str, corpo: etree._Element) -> etree._Element:
+    def _chamar(self, servico: str, corpo: etree._Element, url: str | None = None) -> etree._Element:
         _, wsdl, operacao = SERVICOS[servico]
         envelope = (
             f'<soap12:Envelope xmlns:soap12="{NS_SOAP}"><soap12:Body>'
             f'<nfeDadosMsg xmlns="{NS_WSDL}{wsdl}">'
             f'{etree.tostring(corpo, encoding="unicode")}</nfeDadosMsg></soap12:Body></soap12:Envelope>')
+        return self._enviar(url or self.url(servico), envelope, f"{NS_WSDL}{wsdl}/{operacao}")
+
+    def _enviar(self, url: str, envelope: str, acao: str) -> etree._Element:
         try:
-            r = self.s.post(
-                self.url(servico), data=envelope.encode("utf-8"), timeout=TIMEOUT,
-                headers={"Content-Type": f'application/soap+xml; charset=utf-8; '
-                                         f'action="{NS_WSDL}{wsdl}/{operacao}"'})
+            r = self.s.post(url, data=envelope.encode("utf-8"), timeout=TIMEOUT,
+                            headers={"Content-Type": f'application/soap+xml; charset=utf-8; action="{acao}"'})
         except requests.exceptions.SSLError as erro:
             raise ErroSefaz("A SEFAZ recusou o certificado (precisa ser A1 ICP-Brasil válido): "
                             f"{str(erro)[:200]}") from None
@@ -124,3 +125,18 @@ class ClienteSefaz:
 
     def inutilizar(self, corpo: etree._Element) -> etree._Element:
         return self._chamar("inutilizacao", corpo)
+
+    # ---- Ambiente Nacional (notas recebidas e manifestação do destinatário)
+    def distribuicao(self, corpo: etree._Element) -> etree._Element:
+        """Distribuição DF-e: o envelope usa <nfeDistDFeInteresse> em volta do <nfeDadosMsg>."""
+        wsdl = "NFeDistribuicaoDFe"
+        envelope = (
+            f'<soap12:Envelope xmlns:soap12="{NS_SOAP}"><soap12:Body>'
+            f'<nfeDistDFeInteresse xmlns="{NS_WSDL}{wsdl}"><nfeDadosMsg>'
+            f'{etree.tostring(corpo, encoding="unicode")}</nfeDadosMsg></nfeDistDFeInteresse>'
+            f'</soap12:Body></soap12:Envelope>')
+        return self._enviar(self.amb.an_dist, envelope, f"{NS_WSDL}{wsdl}/nfeDistDFeInteresse")
+
+    def evento_nacional(self, corpo: etree._Element) -> etree._Element:
+        """Evento que vai ao Ambiente Nacional (cOrgao 91), como a ciência da operação."""
+        return self._chamar("evento", corpo, url=self.amb.an_evento)

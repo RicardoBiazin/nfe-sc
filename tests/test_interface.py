@@ -117,7 +117,7 @@ def test_emitir_pela_interface_e_ver_na_aba_notas(janela):
     janela.aba_notas.recarregar()
     assert janela.aba_notas.tabela.rowCount() == 1
     assert janela.aba_notas.tabela.item(0, 0).text() == "autorizada"
-    assert janela.aba_notas.tabela.item(0, 4).text() == "Fulano de Tal"
+    assert janela.aba_notas.tabela.item(0, 5).text() == "Fulano de Tal"
     assert janela.banco.cliente(CPF).nome == "Fulano de Tal"           # guardou o cliente
     # duplicar traz tudo de volta para a tela
     a.limpar()
@@ -224,5 +224,35 @@ def test_aba_notas_importa_xml_e_mostra_na_lista(janela, tmp_path):
     n._rodar_importacao([str(arq)])
     esperar()
     assert any(t == "information" and "1 importada" in x for t, x in janela.avisos), janela.avisos
-    assert n.tabela.rowCount() == 1 and n.tabela.item(0, 1).text() == "77"
+    assert n.tabela.rowCount() == 1 and n.tabela.item(0, 2).text() == "77"
     assert n.tabela.item(0, 0).text() == "autorizada"
+
+
+def test_aba_notas_sincroniza_recebidas_e_filtra_por_origem(janela):
+    from lxml import etree
+    from nfe_sc import xml_nfe
+    from .test_recebidas import AGORA, doc_zip, nota_do_fornecedor, res_nfe, ret_dist
+    e = janela._empresa_atual()
+    janela.banco.salvar_empresa(Empresa(**{**e.__dict__, "ambiente": "producao"}))
+    janela._carregar_empresas(e.id)
+    cert = cofre.certificado_ativo(janela.banco, janela._empresa_atual())
+    chave, _, _ = nota_do_fornecedor(cert, janela._empresa_atual(), 5)
+    s = SefazFalsa()
+    s.rota("NFeDistribuicaoDFe", lambda i: ret_dist("138", "ok", 1, 1, [doc_zip(1, "resNFe_v1.01", res_nfe(chave))]))
+    janela._emissor = Emissor(janela.banco, janela._empresa_atual(), cert, sessao=s)
+    n = janela.aba_notas
+    n._sincronizar_recebidas()
+    esperar()
+    assert any(t == "information" and "em resumo" in x for t, x in janela.avisos), janela.avisos
+    assert n.tabela.rowCount() == 1 and n.tabela.item(0, 1).text() == "Recebida (resumo)"
+    assert n.tabela.item(0, 5).text() == "FORNECEDOR EXEMPLO LTDA"
+    n.origem.setCurrentIndex(n.origem.findData("emitida"))
+    assert n.tabela.rowCount() == 0
+    n.origem.setCurrentIndex(n.origem.findData("recebida"))
+    n.tabela.selectRow(0)
+    n._cancelar()                                   # cancelar/duplicar/CC-e valem só para emitidas
+    assert any(t == "information" and "nota recebida" in x for t, x in janela.avisos), janela.avisos
+    # segunda sincronização no mesmo minuto: a regra de 1 hora impede e a tela explica
+    n._sincronizar_recebidas()
+    esperar()
+    assert any(t == "information" and "a partir das" in x for t, x in janela.avisos), janela.avisos

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog
                                QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from .. import importar
+from .. import importar, recebidas
 from ..banco import Banco, Empresa
 from ..config import AMBIENTES, pasta_dados
 from ..modelos import DadosNota, dados_de_json
@@ -19,9 +19,9 @@ from .comum import data_br, em_segundo_plano, moeda, mostrar_erro
 SITUACOES = ["autorizada", "cancelada", "rejeitada", "denegada", "indefinida", "pendente"]
 CORES = {"autorizada": "#2e9b4d", "cancelada": "#8a8f98", "rejeitada": "#d9483b", "denegada": "#d9483b",
          "indefinida": "#d08a1a", "pendente": "#d08a1a"}
-COLUNAS = [("Situação", "situacao"), ("Nº", "n_nf"), ("Série", "serie"), ("Emissão", "dh_emissao"),
-           ("Destinatário", "dest_nome"), ("UF", "dest_uf"), ("Valor", "v_nf"), ("Protocolo", "protocolo"),
-           ("Mensagem", "mensagem")]
+COLUNAS = [("Situação", "situacao"), ("Origem", "origem"), ("Nº", "n_nf"), ("Série", "serie"),
+           ("Emissão", "dh_emissao"), ("Cliente / fornecedor", "dest_nome"), ("UF", "dest_uf"),
+           ("Valor", "v_nf"), ("Protocolo", "protocolo"), ("Mensagem", "mensagem")]
 
 
 class AbaNotas(QWidget):
@@ -41,12 +41,16 @@ class AbaNotas(QWidget):
         self.situacao = QComboBox(); self.situacao.addItem("Todas", "")
         for s in SITUACOES:
             self.situacao.addItem(s.capitalize(), s)
+        self.origem = QComboBox()
+        for v, r in (("", "Emitidas e recebidas"), ("emitida", "Emitidas"), ("recebida", "Recebidas")):
+            self.origem.addItem(r, v)
         self.busca = QLineEdit(); self.busca.setPlaceholderText("buscar nome, CPF/CNPJ, número ou chave")
         self.busca.returnPressed.connect(self.recarregar)
-        for w in (self.ambiente, self.situacao):
+        for w in (self.ambiente, self.situacao, self.origem):
             w.currentIndexChanged.connect(self.recarregar)
         topo = QHBoxLayout()
         topo.addWidget(QLabel("Ambiente")); topo.addWidget(self.ambiente)
+        topo.addWidget(QLabel("Notas")); topo.addWidget(self.origem)
         topo.addWidget(QLabel("Situação")); topo.addWidget(self.situacao)
         topo.addWidget(self.busca, 1)
         bt = QPushButton("Buscar"); bt.clicked.connect(self.recarregar); topo.addWidget(bt)
@@ -65,14 +69,20 @@ class AbaNotas(QWidget):
                         ("Cancelar NF-e", self._cancelar), ("Carta de correção", self._carta)):
             b = QPushButton(rot); b.clicked.connect(fn); linha.addWidget(b); self.botoes[rot] = b
         linha.addStretch(1)
-        # Notas emitidas fora do programa (portal, outro sistema, contador)
+        # Notas de fora: recebidas (SEFAZ) e emitidas em outro lugar (portal, outro sistema, contador)
         linha_trazer = QHBoxLayout()
-        linha_trazer.addWidget(QLabel("Trazer notas emitidas em outro lugar:"))
+        linha_trazer.addWidget(QLabel("Trazer notas:"))
         for rot, fn, dica in (
-                ("Importar XML/ZIP…", self._importar, "NF-e autorizadas (arquivos -procNFe.xml ou .zip); traz o DANFE junto"),
+                ("Sincronizar recebidas", self._sincronizar_recebidas,
+                 "Baixa da SEFAZ as NF-e em que a empresa é destinatária (compras). Vem o resumo; "
+                 "para o XML e o DANFE dê a ciência da operação"),
+                ("Ciência e baixar XML", self._ciencia,
+                 "Na nota recebida selecionada: registra a ciência da operação e baixa o XML completo"),
+                ("Importar XML/ZIP…", self._importar, "NF-e autorizadas (arquivos -procNFe.xml ou .zip), emitidas "
+                 "ou recebidas; traz o DANFE junto"),
                 ("Importar pasta…", self._importar_pasta, "Todos os XML e ZIP de uma pasta, inclusive subpastas"),
-                ("Consultar chave…", self._consultar_chaves, "Confirma na SEFAZ a situação de notas pela chave de "
-                 "acesso (sem o XML não há DANFE)")):
+                ("Consultar chave…", self._consultar_chaves, "Confirma na SEFAZ a situação de notas EMITIDAS pela "
+                 "chave de acesso (sem o XML não há DANFE)")):
             b = QPushButton(rot); b.setToolTip(dica); b.clicked.connect(fn)
             linha_trazer.addWidget(b); self.botoes[rot] = b
         linha_trazer.addStretch(1)
@@ -91,7 +101,7 @@ class AbaNotas(QWidget):
     def recarregar(self, *_):
         emp = self.obter_empresa()
         self.linhas = self.banco.notas(emp.id, self.ambiente.currentData(), self.situacao.currentData(),
-                                       self.busca.text().strip()) if emp else []
+                                       self.busca.text().strip(), origem=self.origem.currentData()) if emp else []
         self.tabela.setRowCount(len(self.linhas))
         for r, n in enumerate(self.linhas):
             for c, (_, campo) in enumerate(COLUNAS):
@@ -100,6 +110,8 @@ class AbaNotas(QWidget):
                     txt = moeda(v)
                 elif campo == "dh_emissao":
                     txt = data_br(v)
+                elif campo == "origem":
+                    txt = "Emitida" if v == "emitida" else ("Recebida" if n["tem_xml"] else "Recebida (resumo)")
                 else:
                     txt = "" if v is None else str(v)
                 it = QTableWidgetItem(txt)
@@ -110,12 +122,16 @@ class AbaNotas(QWidget):
                 if campo == "mensagem":
                     it.setToolTip(txt)
                 self.tabela.setItem(r, c, it)
-        autorizadas = sum(float(n["v_nf"]) for n in self.linhas if n["situacao"] == "autorizada")
-        self.status.setText(f"{len(self.linhas)} nota(s). Autorizadas: R$ {moeda(autorizadas)}")
+        def soma(origem):
+            return sum(float(n["v_nf"]) for n in self.linhas
+                       if n["situacao"] == "autorizada" and n["origem"] == origem)
+        self.status.setText(f"{len(self.linhas)} nota(s). Emitidas autorizadas: R$ {moeda(soma('emitida'))}"
+                            f" · Recebidas: R$ {moeda(soma('recebida'))}")
         if not self.linhas and emp:
             self.status.setText(
-                "Nenhuma nota neste ambiente. As notas que o programa emite aparecem aqui sozinhas; para trazer "
-                "as emitidas em outro lugar use 'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
+                "Nenhuma nota neste ambiente. As notas que o programa emite aparecem aqui sozinhas. Para trazer as "
+                "recebidas (compras): 'Sincronizar recebidas'. Para trazer as emitidas em outro lugar: "
+                "'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
 
     def _selecionada(self):
         i = self.tabela.currentRow()
@@ -193,6 +209,8 @@ class AbaNotas(QWidget):
         n = self._selecionada()
         if not n:
             return
+        if not self._emitida(n, "Cancelar"):
+            return
         if n["situacao"] != "autorizada":
             QMessageBox.information(self, "Cancelar", "Só dá para cancelar nota autorizada.")
             return
@@ -208,6 +226,8 @@ class AbaNotas(QWidget):
     def _carta(self):
         n = self._selecionada()
         if not n:
+            return
+        if not self._emitida(n, "Carta de correção"):
             return
         if n["situacao"] != "autorizada":
             QMessageBox.information(self, "Carta de correção", "Só dá para corrigir nota autorizada.")
@@ -262,9 +282,60 @@ class AbaNotas(QWidget):
                 msg += f"\n… e mais {len(resumo.problemas) - 15}."
         (QMessageBox.warning if resumo.problemas else QMessageBox.information)(self, "Notas trazidas", msg)
 
+    def _emitida(self, n, titulo: str) -> bool:
+        if n["origem"] != "emitida":
+            QMessageBox.information(self, titulo, "Isso vale só para nota emitida por você; esta é uma nota recebida.")
+            return False
+        return True
+
+    def _sincronizar_recebidas(self):
+        em = self.obter_emissor()
+        if not em:
+            return
+        for b in self.botoes.values():
+            b.setEnabled(False)
+
+        def volta(r):
+            for b in self.botoes.values():
+                b.setEnabled(True)
+            self.mostrar_ambiente(em.empresa.ambiente)
+            msg = r.texto() + ("\n\n" + "\n".join(r.problemas[:10]) if r.problemas else "")
+            (QMessageBox.warning if r.problemas else QMessageBox.information)(self, "Notas recebidas", msg)
+
+        def falhou(e):
+            for b in self.botoes.values():
+                b.setEnabled(True)
+            if isinstance(e, recebidas.ErroEspera):
+                QMessageBox.information(self, "Notas recebidas", str(e))
+            else:
+                mostrar_erro(self, e, "Notas recebidas")
+        em_segundo_plano(lambda: recebidas.sincronizar(self.banco, em.empresa, em.sefaz), volta, falhou)
+
+    def _ciencia(self):
+        n = self._selecionada()
+        if not n:
+            return
+        if n["origem"] != "recebida":
+            QMessageBox.information(self, "Ciência da operação", "Selecione uma nota RECEBIDA (compra).")
+            return
+        if n["proc_xml"]:
+            QMessageBox.information(self, "Ciência da operação", "Essa nota já tem o XML completo.")
+            return
+        if QMessageBox.question(
+                self, "Ciência da operação",
+                f"Registrar na SEFAZ a ciência da operação da NF-e nº {n['n_nf']} de {n['dest_nome']}?\n\n"
+                "É só o registro de que você tomou conhecimento da nota (não é aceite nem recusa da compra) "
+                "e libera o XML completo.") != QMessageBox.StandardButton.Yes:
+            return
+        self._com_emissor(
+            lambda em: recebidas.dar_ciencia_e_baixar(self.banco, em.empresa, em.cert, em.sefaz, n["id"]),
+            "Ciência da operação", lambda msg: QMessageBox.information(self, "Ciência da operação", msg))
+
     def _duplicar(self):
         n = self._selecionada()
         if not n:
+            return
+        if not self._emitida(n, "Duplicar"):
             return
         if not n["dados_json"]:
             QMessageBox.information(self, "Duplicar", "Essa nota não guardou os dados originais.")

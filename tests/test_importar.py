@@ -58,7 +58,7 @@ def test_importa_nfe_proc_com_dados_para_duplicar(banco, empresa, certificado):
 def test_recusa_outro_emitente_sem_protocolo_e_rejeicao(banco, empresa, certificado):
     xml, _ = nfe_proc(empresa, certificado)
     outra = Empresa(**{**empresa.__dict__, "cnpj": "99888777000100", "id": 2})
-    with pytest.raises(ValueError, match="outro CNPJ"):
+    with pytest.raises(ValueError, match="outro emitente"):
         importar.importar_xml(banco, outra, xml)
     nfe, *_ = xml_nfe.montar_nfe(empresa, venda_pf_pr(), 26, "2", agora=AGORA)
     with pytest.raises(ValueError, match="sem protocolo"):

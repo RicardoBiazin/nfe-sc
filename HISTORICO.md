@@ -1,5 +1,20 @@
 # Histórico
 
+## 0.3.0 — 14/12/2026
+
+- **Notas recebidas (compras)**: a aba Notas ganhou a coluna *Origem*, o filtro *Emitidas e recebidas / Emitidas /
+  Recebidas* e dois botões:
+  - **Sincronizar recebidas**: Distribuição DF-e do Ambiente Nacional por NSU (resumos, XML completo, cancelamentos),
+    respeitando a regra da SEFAZ de **1 hora** entre consultas sem novidade (656 "consumo indevido" bloqueia 1 hora;
+    o programa explica e não envia antes do prazo).
+  - **Ciência e baixar XML**: registra a ciência da operação (evento 210210, não é aceite nem recusa) e baixa o XML
+    completo, que libera o DANFE da compra.
+- **Importar XML/ZIP/pasta** aceita também XML de compra (o CNPJ da empresa como destinatário); cancelamentos de
+  fornecedores entram.
+- Cancelar, carta de correção e duplicar valem só para nota emitida (aviso claro nas recebidas).
+- Conferido nos servidores reais: Distribuição DF-e (produção e homologação) responde; a recepção de evento do
+  Ambiente Nacional fica em `www1`/`hom1.nfe.fazenda.gov.br` (o `www.nfe…` é o portal, com outro certificado).
+
 ## 0.2.0 — 14/12/2026
 
 - **Trazer notas emitidas em outro lugar** (portal, outro sistema, contador), na aba Notas:

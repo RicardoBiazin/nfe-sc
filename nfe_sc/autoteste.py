@@ -55,6 +55,11 @@ def rodar() -> str:
         f'<nProt>342260000000001</nProt><digVal>YQ==</digVal><cStat>100</cStat>'
         f'<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>')
     pdf = gerar_danfe(xml_nfe.nfe_proc(nfe, prot))
+    from . import mensagens
+    validacao.validar(mensagens.distribuicao_nsu("1", "11222333000181", 0))        # notas recebidas
+    ev = mensagens.ciencia_da_operacao("1", "11222333000181", ch)
+    assinatura.assinar(ev.find("{http://www.portalfiscal.inf.br/nfe}evento"), "infEvento", certificado)
+    validacao.validar(ev, "210210")                                                # ciência da operação
     ctx = ssl.create_default_context()
     ctx.load_verify_locations(cafile=str(pasta_base() / "recursos" / "cadeia_icp_brasil.pem"))
     if not pdf.startswith(b"%PDF"):

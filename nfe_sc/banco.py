@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS notas (
     dest_doc TEXT NOT NULL DEFAULT '',
     dest_nome TEXT NOT NULL DEFAULT '',
     dest_uf TEXT NOT NULL DEFAULT '',
+    origem TEXT NOT NULL DEFAULT 'emitida',
     v_nf TEXT NOT NULL DEFAULT '0',
     dh_emissao TEXT,
     c_stat TEXT NOT NULL DEFAULT '',
@@ -122,6 +123,14 @@ CREATE TABLE IF NOT EXISTS eventos (
     dh TEXT NOT NULL,
     xml BLOB,
     UNIQUE (chave, tipo, n_seq)
+);
+CREATE TABLE IF NOT EXISTS controle_nsu (
+    empresa_id INTEGER NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    ambiente TEXT NOT NULL,
+    ultimo_nsu INTEGER NOT NULL DEFAULT 0,
+    proxima_consulta TEXT,
+    atualizado_em TEXT,
+    PRIMARY KEY (empresa_id, ambiente)
 );
 CREATE TABLE IF NOT EXISTS inutilizacoes (
     id INTEGER PRIMARY KEY,
@@ -269,6 +278,8 @@ class Banco:
         notas = {r[1] for r in self.con.execute("PRAGMA table_info(notas)")}
         if "dados_json" not in notas:
             self.con.execute("ALTER TABLE notas ADD COLUMN dados_json TEXT")
+        if "origem" not in notas:
+            self.con.execute("ALTER TABLE notas ADD COLUMN origem TEXT NOT NULL DEFAULT 'emitida'")
 
     def fechar(self):
         self.con.close()
@@ -318,7 +329,7 @@ class Banco:
         return _de_linha(Empresa, r) if r else None
 
     def excluir_empresa(self, id_: int):
-        for tabela in ("notas", "certificados", "numeracao", "inutilizacoes"):
+        for tabela in ("notas", "certificados", "numeracao", "inutilizacoes", "controle_nsu"):
             self.con.execute(f"DELETE FROM {tabela} WHERE empresa_id=?", (id_,))
         self.con.execute("DELETE FROM empresas WHERE id=?", (id_,))
 
@@ -463,12 +474,15 @@ class Banco:
         return self.con.execute("SELECT * FROM notas WHERE chave=?", (chave,)).fetchone()
 
     def notas(self, empresa_id: int, ambiente: str | None = None, situacao: str = "",
-              busca: str = "", inicio: str = "", fim: str = "") -> list[sqlite3.Row]:
-        sql = ["SELECT id, empresa_id, ambiente, serie, n_nf, chave, situacao, dest_doc, dest_nome,"
-               " dest_uf, v_nf, dh_emissao, c_stat, protocolo, mensagem FROM notas WHERE empresa_id=?"]
+              busca: str = "", inicio: str = "", fim: str = "", origem: str = "") -> list[sqlite3.Row]:
+        sql = ["SELECT id, empresa_id, ambiente, serie, n_nf, chave, situacao, origem, dest_doc, dest_nome,"
+               " dest_uf, v_nf, dh_emissao, c_stat, protocolo, mensagem, proc_xml IS NOT NULL AS tem_xml"
+               " FROM notas WHERE empresa_id=?"]
         args: list = [empresa_id]
         if ambiente:
             sql.append("AND ambiente=?"); args.append(ambiente)
+        if origem:
+            sql.append("AND origem=?"); args.append(origem)
         if situacao:
             sql.append("AND situacao=?"); args.append(situacao)
         if busca:
@@ -478,8 +492,22 @@ class Banco:
             sql.append("AND substr(COALESCE(dh_emissao, criado_em),1,10)>=?"); args.append(inicio)
         if fim:
             sql.append("AND substr(COALESCE(dh_emissao, criado_em),1,10)<=?"); args.append(fim)
-        sql.append("ORDER BY n_nf DESC")
+        sql.append("ORDER BY COALESCE(dh_emissao, criado_em) DESC, id DESC")
         return self.con.execute(" ".join(sql), tuple(args)).fetchall()
+
+    # ------------------------------------------------------------ notas recebidas (Distribuição DF-e)
+    def estado_nsu(self, empresa_id: int, ambiente: str) -> tuple[int, str | None]:
+        r = self.con.execute("SELECT ultimo_nsu, proxima_consulta FROM controle_nsu "
+                             "WHERE empresa_id=? AND ambiente=?", (empresa_id, ambiente)).fetchone()
+        return (r[0], r[1]) if r else (0, None)
+
+    def gravar_nsu(self, empresa_id: int, ambiente: str, nsu: int, proxima_consulta: str | None):
+        self.con.execute(
+            "INSERT INTO controle_nsu (empresa_id, ambiente, ultimo_nsu, proxima_consulta, atualizado_em)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT(empresa_id, ambiente) DO UPDATE SET"
+            " ultimo_nsu=MAX(ultimo_nsu, excluded.ultimo_nsu), proxima_consulta=excluded.proxima_consulta,"
+            " atualizado_em=excluded.atualizado_em",
+            (empresa_id, ambiente, nsu, proxima_consulta, _agora()))
 
     # ------------------------------------------------------------ eventos e inutilização
     def inserir_evento(self, chave: str, tipo: str, n_seq: int, c_stat: str, protocolo: str,
