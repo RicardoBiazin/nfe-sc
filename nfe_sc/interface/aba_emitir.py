@@ -108,7 +108,8 @@ class AbaEmitir(QWidget):
                         ("Remover", self._remover_item)):
             b = QPushButton(rot); b.clicked.connect(fn); bts.addWidget(b)
         bts.addStretch(1)
-        self.total = QLabel("Total: R$ 0,00"); bts.addWidget(self.total)
+        self.total = QLabel("Total: R$ 0,00"); self.total.setTextFormat(Qt.TextFormat.RichText)
+        bts.addWidget(self.total)
         g2 = QGroupBox("Itens"); v = QVBoxLayout(g2); v.addWidget(self.tab); v.addLayout(bts)
 
         # ---------------- operação, frete e pagamento
@@ -125,6 +126,10 @@ class AbaEmitir(QWidget):
         self.transp_doc = QLineEdit(); self.transp_doc.setPlaceholderText("CNPJ da transportadora")
         self.pagto = _combo(list(MEIOS_PAGAMENTO.items()), "17")
         self.pagto_valor = QLineEdit(); self.pagto_valor.setPlaceholderText("vazio = valor total da nota")
+        self.troco = QLabel()
+        for w in (self.frete, self.pagto_valor):
+            w.textChanged.connect(self._atualizar_resumo)
+        self.pagto.currentIndexChanged.connect(self._atualizar_resumo)
         self.pagto_desc = QLineEdit(); self.pagto_desc.setPlaceholderText("descrição (só para 'Outros')")
         self.info = QPlainTextEdit(); self.info.setPlaceholderText("Informações complementares (opcional)")
         self.info.setFixedHeight(60)
@@ -136,6 +141,7 @@ class AbaEmitir(QWidget):
         l = QHBoxLayout(); l.addWidget(self.transp_nome); l.addWidget(self.transp_doc)
         f.addRow("Transportadora", l)
         f.addRow("Forma de pagamento", self.pagto); f.addRow("Valor pago (R$)", self.pagto_valor)
+        f.addRow("", self.troco)
         f.addRow("Descrição do pagamento", self.pagto_desc); f.addRow("Informações", self.info)
 
         # ---------------- botões
@@ -279,8 +285,32 @@ class AbaEmitir(QWidget):
                 if c >= 5:
                     it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.tab.setItem(r, c, it)
-        total = sum((i.valor_produto - i.desconto for i in self.itens), Decimal(0))
-        self.total.setText(f"Total dos itens: R$ {moeda(total)}")
+        self._atualizar_resumo()
+
+    def _atualizar_resumo(self, *_):
+        """Total da nota (produtos + frete) e, na forma de pagamento, o que falta ou o troco."""
+        try:
+            itens = ratear(para_decimal(self.frete.text()), list(self.itens), "frete")
+            pago_digitado = para_decimal(self.pagto_valor.text(), None)
+        except ValueError:
+            self.total.setText("Valor inválido no frete ou no valor pago.")
+            self.troco.setText("")
+            return
+        t = DadosNota(destinatario=None, itens=itens).totais()
+        produtos = t["vProd"] - t["vDesc"]
+        self.total.setText(f"Produtos R$ {moeda(produtos)} + frete R$ {moeda(t['vFrete'])} = "
+                           f"<b>Total da nota R$ {moeda(t['vNF'])}</b>")
+        self.pagto_valor.setPlaceholderText(f"vazio = R$ {moeda(t['vNF'])} (total da nota)")
+        if self.pagto.currentData() == "90" or not self.itens:
+            self.troco.setText("")
+            return
+        pago = pago_digitado if pago_digitado is not None else t["vNF"]
+        if pago > t["vNF"]:
+            self.troco.setText(f"Troco: R$ {moeda(pago - t['vNF'])} (vai na nota como vTroco)")
+        elif pago < t["vNF"]:
+            self.troco.setText(f"Falta R$ {moeda(t['vNF'] - pago)}: o pagamento precisa cobrir o total da nota")
+        else:
+            self.troco.setText("Valor pago igual ao total da nota")
 
     # ------------------------------------------------------------ coleta
     def _destinatario(self) -> Destinatario:

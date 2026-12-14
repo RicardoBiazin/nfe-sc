@@ -1,5 +1,11 @@
 # Histórico
 
+## 0.1.2 — 14/12/2026
+
+- **Valor pago e troco**: a tela mostra "Produtos + frete = Total da nota" e, no pagamento, o que sobra
+  ou falta. Valor pago vazio = total da nota (produtos + frete); maior que o total vira **troco**
+  (`vTroco` na NF-e); menor que o total é recusado antes de enviar.
+
 ## 0.1.1 — 14/12/2026
 
 - README avisa do **Próximo nº da NF-e**: quem já emitia por outro sistema deve ajustar o número (e a série)

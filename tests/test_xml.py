@@ -145,3 +145,23 @@ def test_nfe_proc_e_danfe(empresa, certificado):
     from nfe_sc.danfe import gerar_danfe
     pdf = gerar_danfe(proc)
     assert pdf.startswith(b"%PDF") and len(pdf) > 3000
+
+
+def test_valor_pago_maior_que_o_total_vira_troco(empresa, certificado):
+    # produtos 119,80 + frete 10,00 = 129,80; pago 150,00 -> troco 20,20 (vTroco depois dos detPag)
+    dados = venda_pf_pr(pagamentos=[Pagamento("01", Decimal("150.00"))])
+    dados.itens[0].frete = Decimal("10.00")
+    assert validar_nota(empresa, dados) == []
+    nfe, *_ = xml_nfe.montar_nfe(empresa, dados, 8, "2", agora=AGORA)
+    assinatura.assinar(nfe, "infNFe", certificado)
+    validacao.validar(nfe)
+    pag = nfe.find("n:infNFe/n:pag", N)
+    assert pag.findtext("n:detPag/n:vPag", namespaces=N) == "150.00"
+    assert pag.findtext("n:vTroco", namespaces=N) == "20.20"
+    assert nfe.findtext("n:infNFe/n:total/n:ICMSTot/n:vNF", namespaces=N) == "129.80"
+    # valor pago exato: sem troco; valor menor que o total: erro antes de enviar
+    exato = venda_pf_pr(pagamentos=[Pagamento("01", Decimal("129.80"))]); exato.itens[0].frete = Decimal("10.00")
+    nfe2, *_ = xml_nfe.montar_nfe(empresa, exato, 9, "2", agora=AGORA)
+    assert nfe2.find("n:infNFe/n:pag/n:vTroco", N) is None
+    menor = venda_pf_pr(pagamentos=[Pagamento("01", Decimal("100.00"))]); menor.itens[0].frete = Decimal("10.00")
+    assert any("menor que o da nota" in e for e in validar_nota(empresa, menor))

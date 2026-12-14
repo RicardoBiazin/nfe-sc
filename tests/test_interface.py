@@ -102,6 +102,15 @@ def test_emitir_pela_interface_e_ver_na_aba_notas(janela):
     assert dados.totais()["vNF"] == Decimal("129.80")                  # 119,80 + frete 10,00 rateado
     assert dados.pagamentos[0].valor == Decimal("129.80")              # vazio = total
     assert dados.destinatario.c_mun == "4106902" and dados.itens[0].frete == Decimal("10.00")
+    # resumo na tela: produtos + frete = total; pago diferente vira troco (ou falta)
+    assert "Total da nota R$ 129,80" in a.total.text() and "frete R$ 10,00" in a.total.text()
+    assert a.troco.text() == "Valor pago igual ao total da nota"
+    a.pagto_valor.setText("150,00")
+    assert a.troco.text().startswith("Troco: R$ 20,20")
+    a.pagto_valor.setText("100")
+    assert a.troco.text().startswith("Falta R$ 29,80")
+    a.pagto_valor.clear()
+    assert a.pagto_valor.placeholderText() == "vazio = R$ 129,80 (total da nota)"
     a._emitir()
     esperar()
     assert any(n == "information" and "autorizada" in t for n, t in janela.avisos), janela.avisos
