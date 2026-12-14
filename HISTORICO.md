@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.3.1 — 14/12/2026
+
+- **Frete "próprio" com transportadora (rejeição 848)**: na primeira nota em produção, o frete foi marcado como
+  "Próprio, por conta do destinatário" (4) com a Jatlog de transportadora, e a SEFAZ recusou. Nos fretes 3 e 4 o
+  transportador tem de ser o próprio remetente/destinatário (CNPJ base ou CPF iguais). Agora o programa recusa
+  **antes de enviar**, explicando que para transportadora se usa 0 (CIF, você paga) ou 1 (FOB, o cliente paga); os
+  rótulos das modalidades de frete explicam cada uma; a 848 ganhou dica. Espelhado no HubB2C 0.32.3.
+
 ## 0.3.0 — 14/12/2026
 
 - **Notas recebidas (compras)**: a aba Notas ganhou a coluna *Origem*, o filtro *Emitidas e recebidas / Emitidas /

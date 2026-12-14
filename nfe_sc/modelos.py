@@ -18,9 +18,12 @@ MEIOS_PAGAMENTO = {
 }
 # modFrete
 MODALIDADES_FRETE = {
-    "0": "Por conta do remetente (CIF)", "1": "Por conta do destinatário (FOB)",
-    "2": "Por conta de terceiros", "3": "Próprio, por conta do remetente",
-    "4": "Próprio, por conta do destinatário", "9": "Sem transporte",
+    "0": "0 - Frete por conta do remetente (CIF): você contrata/paga a transportadora",
+    "1": "1 - Frete por conta do destinatário (FOB): o cliente contrata/paga a transportadora",
+    "2": "2 - Frete por conta de terceiros",
+    "3": "3 - Transporte próprio do remetente (com veículo seu)",
+    "4": "4 - Transporte próprio do destinatário (o cliente busca com veículo dele)",
+    "9": "9 - Sem transporte / sem frete",
 }
 # indPres
 PRESENCAS = {

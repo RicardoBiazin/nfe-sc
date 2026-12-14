@@ -31,6 +31,8 @@ DICAS = {
     "213": "O CNPJ do certificado digital não é o da empresa emitente.",
     "280": "Certificado digital inválido para a SEFAZ (precisa ser A1 ICP-Brasil).",
     "281": "Certificado digital vencido.",
+    "848": "Transporte 'próprio' (3 ou 4) exige que o transportador seja o próprio remetente/destinatário. Para "
+           "transportadora use frete por conta do remetente (CIF) ou do destinatário (FOB).",
     "209": "A inscrição estadual (IE) da empresa não confere com o cadastro da SEFAZ.",
     "539": "O número já foi usado por outra NF-e (chave diferente), por exemplo emitida em outro sistema. "
            "Ajuste o próximo número em Configurar empresa e emita de novo.",

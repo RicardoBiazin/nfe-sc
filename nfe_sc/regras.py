@@ -5,10 +5,18 @@ from decimal import Decimal
 
 from .banco import Empresa
 from .chave import cnpj_valido, cpf_valido, so_digitos
-from .modelos import CSOSN, MEIOS_PAGAMENTO, DadosNota, Destinatario, q2
+from .modelos import CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, DadosNota, Destinatario, q2
 from .tabelas import UF_POR_CODIGO
 
 UFS = set(UF_POR_CODIGO.values())
+
+
+def _mesmo_contribuinte(a: str, b: str) -> bool:
+    """Mesmo CPF, ou CNPJs com a mesma base (8 primeiros dígitos), como a SEFAZ confere."""
+    a, b = so_digitos(a), so_digitos(b)
+    if len(a) == 14 and len(b) == 14:
+        return a[:8] == b[:8]
+    return len(a) == 11 and a == b
 
 
 def destino(empresa: Empresa, dest: Destinatario) -> str:
@@ -155,6 +163,15 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
             erros.append("'Sem pagamento' deve ter valor zero.")
     if d.pagamentos and not any(p.tipo == "90" for p in d.pagamentos) and q2(pagos) < total:
         erros.append(f"O total dos pagamentos (R$ {pagos}) é menor que o da nota (R$ {total}).")
+    t = d.transporte
+    if t.modalidade in ("3", "4") and so_digitos(t.documento):
+        alvo, quem = (e.cnpj, "da própria empresa") if t.modalidade == "3" else (dest.documento, "do destinatário")
+        if not _mesmo_contribuinte(t.documento, alvo):
+            erros.append(
+                f"Frete '{MODALIDADES_FRETE[t.modalidade]}' só vale quando o transportador é {quem} (CNPJ base ou "
+                "CPF iguais; rejeição 848 da SEFAZ). Para entrega por transportadora (Correios, Jatlog…) use "
+                "'0 - frete por conta do remetente (CIF)' se você paga o frete, ou '1 - por conta do destinatário "
+                "(FOB)' se o cliente paga.")
     if len(d.info_complementar) > 4500:
         erros.append("Informações complementares muito longas.")
     return erros
