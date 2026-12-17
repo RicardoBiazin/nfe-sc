@@ -58,6 +58,21 @@
         "ind_intermed": "1", "intermediador_cnpj": "11444777000161", "intermediador_id": "LOJA-123",
         "info_complementar": "Pedido 987 do marketplace.", "info_fisco": "Texto ao fisco."
       }
+    },
+    {
+      "nome": "devolucao_pf_pr_entrada",
+      "tp_amb": "2", "n_nf": 26, "c_nf": "13572468", "agora": "2026-12-17T16:45:00-03:00",
+      "dados": {
+        "destinatario": {"documento": "12345678909", "nome": "FULANO DE TAL (FICTICIO)", "ind_ie_dest": "9", "ie": "",
+          "logradouro": "AVENIDA DE TESTE", "numero": "200", "complemento": "", "bairro": "CENTRO", "c_mun": "4106902",
+          "municipio": "Curitiba", "uf": "PR", "cep": "80010000", "fone": "", "email": "fulano@exemplo.com"},
+        "itens": [{"codigo": "CAM-001", "descricao": "Camiseta de malha de algodao", "ncm": "61091000", "cfop": "2202",
+          "quantidade": "2", "valor_unit": "59.90", "unidade": "UN", "origem": "0", "csosn": "102"}],
+        "pagamentos": [{"tipo": "90", "valor": "0"}],
+        "natureza": "Devolucao de venda",
+        "finalidade": "4", "tipo_nf": "0", "referencias": ["42261211222333000181550010000000251876543218"],
+        "info_complementar": "Devolucao referente a NF-e n. 25, chave 42261211222333000181550010000000251876543218."
+      }
     }
   ]
 }

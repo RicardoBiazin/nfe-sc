@@ -59,7 +59,8 @@ intermediário e sem mensalidade.
 ## Limites desta versão
 
 Sem regime normal (CST, DIFAL, FCP, IPI), sem NFC-e (cupom), sem contingência (se a SEFAZ estiver fora,
-tente depois), sem devolução/complementar/ajuste, sem e-mail automático ao cliente, sem grupos
+tente depois), sem complementar/ajuste (a devolução de venda a consumidor existe desde a 0.4.0: "Nota de devolução" na
+aba Notas), sem e-mail automático ao cliente, sem grupos
 específicos (exportação, combustíveis, medicamentos…). O grupo de IBS/CBS da reforma tributária não é
 enviado (opcional no leiaute, dispensado para o Simples Nacional em 2026, conforme a nota técnica vigente;
 confirme com o contador).

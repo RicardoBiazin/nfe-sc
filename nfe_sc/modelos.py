@@ -128,6 +128,11 @@ class DadosNota:
     info_complementar: str = ""
     info_fisco: str = ""
     data_emissao: dt.datetime | None = None
+    # Finalidade (finNFe): 1 normal, 4 devolução. Tipo (tpNF): 1 saída, 0 entrada (a devolução de venda de consumidor
+    # é uma nota de ENTRADA emitida pelo próprio vendedor). Referências (NFref/refNFe): chaves das notas devolvidas.
+    finalidade: str = "1"
+    tipo_nf: str = "1"
+    referencias: list[str] = field(default_factory=list)
 
     def total_produtos(self) -> Decimal:
         return sum((i.valor_produto for i in self.itens), ZERO)

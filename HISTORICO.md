@@ -1,5 +1,18 @@
 # Histórico
 
+## 0.4.0 — 17/12/2026
+
+- **Nota de devolução** (aba Notas → *Nota de devolução*, só em nota autorizada): abre a emissão já preenchida com a
+  nota de ENTRADA que o próprio vendedor emite quando o consumidor devolve a mercadoria (ou a venda é desfeita depois
+  do prazo de cancelamento): `tpNF` 0, finalidade 4 (`finNFe`), `NFref/refNFe` com a chave da venda (no XSD vem depois
+  de `verProc`), CFOP de entrada (x101/x107 → x201, x102/x108 → x202; 6107/6108 → 2201/2202), "Sem pagamento"
+  (`tPag` 90, exigido em devolução), os mesmos itens, valores e destinatário. O CSOSN fica o da venda: confirme com o
+  contador. A tela mostra o aviso da devolução; "Limpar" volta à venda normal.
+- Regras novas: numa entrada o CFOP começa com 1/2/3; finalidade 4 exige chave referenciada válida e só "Sem
+  pagamento".
+- Golden novo `devolucao_pf_pr_entrada` (copiado para o HubB2C, que ganhou o mesmo recurso na v0.68.0).
+- Ainda não emitida na SEFAZ (conferida no XSD oficial e nos goldens).
+
 ## 0.3.2 — 14/12/2026
 
 - **Chave de acesso à vista**: coluna *Chave de acesso* na lista de notas, botão **Copiar chave** (44 dígitos, sem

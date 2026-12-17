@@ -13,6 +13,7 @@ from .. import importar, recebidas
 from ..banco import Banco, Empresa
 from ..config import AMBIENTES, pasta_dados
 from ..modelos import DadosNota, dados_de_json
+from ..regras import dados_devolucao
 from ..servico import Emissor
 from .comum import data_br, em_segundo_plano, moeda, mostrar_erro
 
@@ -66,6 +67,7 @@ class AbaNotas(QWidget):
         linha = QHBoxLayout()
         for rot, fn in (("DANFE (PDF)", self._danfe), ("Salvar XML", self._salvar_xml),
                         ("Reconsultar", self._reconsultar), ("Duplicar nota", self._duplicar),
+                        ("Nota de devolução", self._devolver),
                         ("Copiar chave", self._copiar_chave),
                         ("Cancelar NF-e", self._cancelar), ("Carta de correção", self._carta)):
             b = QPushButton(rot); b.clicked.connect(fn); linha.addWidget(b); self.botoes[rot] = b
@@ -354,3 +356,20 @@ class AbaNotas(QWidget):
             return
         d: DadosNota = dados_de_json(n["dados_json"])
         self.duplicar.emit(d)
+
+    def _devolver(self):
+        """Devolução de venda: abre a emissão com a nota de entrada (finNFe 4) que referencia esta."""
+        n = self._selecionada()
+        if not n or not self._emitida(n, "Nota de devolução"):
+            return
+        if n["situacao"] != "autorizada":
+            QMessageBox.information(self, "Nota de devolução", "Só dá para devolver nota autorizada.")
+            return
+        if not n["dados_json"]:
+            QMessageBox.information(self, "Nota de devolução", "Essa nota não guardou os dados originais.")
+            return
+        venda = dados_de_json(n["dados_json"])
+        if venda.finalidade == "4":
+            QMessageBox.information(self, "Nota de devolução", "Esta já é uma nota de devolução.")
+            return
+        self.duplicar.emit(dados_devolucao(venda, n["chave"], n["n_nf"]))

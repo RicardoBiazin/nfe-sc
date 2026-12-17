@@ -126,6 +126,18 @@ def test_emitir_pela_interface_e_ver_na_aba_notas(janela):
     janela.aba_notas._duplicar()
     assert [i.codigo for i in a.itens] == ["CAM-1"] and a.doc.text() == CPF
     assert janela.abas.currentIndex() == 0
+    assert a.coletar().finalidade == "1" and a.aviso_devolucao.isHidden()
+    # nota de devolução: entrada, finalidade 4, a chave da venda, CFOP de entrada e "sem pagamento"
+    a.limpar()
+    janela.aba_notas.tabela.selectRow(0)
+    janela.aba_notas._devolver()
+    dev = a.coletar()
+    venda = janela.banco.nota(janela.aba_notas.linhas[0]["id"])
+    assert (dev.finalidade, dev.tipo_nf, dev.referencias) == ("4", "0", [venda["chave"]])
+    assert dev.itens[0].cfop[0] == "2" and dev.pagamentos[0].tipo == "90" and not a.aviso_devolucao.isHidden()
+    assert dev.totais()["vNF"] == Decimal("129.80")
+    a.limpar()
+    assert a.coletar().finalidade == "1" and a.aviso_devolucao.isHidden()
 
 
 def test_validacao_aparece_para_o_usuario(janela):
