@@ -8,7 +8,7 @@ from lxml import etree
 from nfe_sc import assinatura, chave, validacao, xml_nfe
 from nfe_sc.config import NS_NFE
 from nfe_sc.modelos import Pagamento
-from nfe_sc.regras import cfop_sugerido, validar_nota
+from nfe_sc.regras import cfop_devolucao, cfop_sugerido, dados_devolucao, validar_nota
 
 from .conftest import CNPJ, CPF
 from .helpers import camiseta, destinatario_pf, prot_nfe, venda_pf_pr
@@ -183,3 +183,53 @@ def test_frete_proprio_exige_transportador_igual_ao_destinatario_ou_remetente(em
     filial = CNPJ[:8] + "000272"
     assert validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade="3", nome="Filial", documento=filial))) == []
     assert validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade="4"))) == []      # sem transportador informado
+
+
+def test_cfop_de_devolucao():
+    assert [cfop_devolucao(c) for c in ("5102", "5101", "6108", "6107", "6102", "6101", "7102")] == [
+        "1202", "1201", "2202", "2201", "2202", "2201", "3202"]
+    assert cfop_devolucao("5949") == "" and cfop_devolucao("12") == ""
+
+
+def test_devolucao_de_venda_entrada_com_referencia(empresa, certificado):
+    """Devolução de venda a consumidor: nota de ENTRADA do próprio vendedor, finNFe 4, NFref com a chave da venda,
+    CFOP de entrada e 'sem pagamento'. Vale no XSD e a DANFE sai."""
+    venda = venda_pf_pr()
+    nfe_venda, chave_venda, _ = xml_nfe.montar_nfe(empresa, venda, 25, "2", agora=AGORA)
+    dev = dados_devolucao(venda, chave_venda, 25)
+    assert validar_nota(empresa, dev) == []
+    assert venda.itens[0].cfop == "6108" and venda.finalidade == "1"          # a venda não muda
+    nfe, c, _ = xml_nfe.montar_nfe(empresa, dev, 26, "2", agora=AGORA)
+    assinatura.assinar(nfe, "infNFe", certificado)
+    validacao.validar(nfe)
+    ide = nfe.find("n:infNFe/n:ide", N)
+    assert ide.findtext("n:tpNF", namespaces=N) == "0"
+    assert ide.findtext("n:finNFe", namespaces=N) == "4"
+    assert ide.findtext("n:NFref/n:refNFe", namespaces=N) == chave_venda
+    inf = nfe.find("n:infNFe", N)
+    assert inf.findtext("n:det/n:prod/n:CFOP", namespaces=N) == "2202"
+    assert inf.findtext("n:det/n:imposto/n:ICMS/n:ICMSSN102/n:CSOSN", namespaces=N) == "102"
+    assert inf.findtext("n:pag/n:detPag/n:tPag", namespaces=N) == "90"
+    assert inf.findtext("n:total/n:ICMSTot/n:vNF", namespaces=N) == "119.80"
+    assert chave_venda in inf.findtext("n:infAdic/n:infCpl", namespaces=N)
+    proc = xml_nfe.nfe_proc(nfe, etree.fromstring(prot_nfe(c)))
+    from nfe_sc.danfe import gerar_danfe
+    assert gerar_danfe(proc).startswith(b"%PDF")
+
+
+def test_regras_da_devolucao(empresa):
+    venda = venda_pf_pr()
+    chave_ok = xml_nfe.montar_nfe(empresa, venda, 25, "2", agora=AGORA)[1]
+    dev = dados_devolucao(venda, chave_ok)
+    sem_ref = dados_devolucao(venda, chave_ok)
+    sem_ref.referencias = []
+    assert any("chave da nota devolvida" in e for e in validar_nota(empresa, sem_ref))
+    ref_ruim = dados_devolucao(venda, chave_ok[:-1] + str((int(chave_ok[-1]) + 1) % 10))
+    assert any("Chave referenciada inválida" in e for e in validar_nota(empresa, ref_ruim))
+    pago = dados_devolucao(venda, chave_ok)
+    pago.pagamentos = [Pagamento(tipo="17", valor=Decimal("119.80"))]
+    assert any("Sem pagamento" in e for e in validar_nota(empresa, pago))
+    saida = dados_devolucao(venda, chave_ok)
+    saida.itens[0].cfop = "6108"                                               # CFOP de saída numa entrada
+    assert any("entrada interestadual: 2xxx" in e for e in validar_nota(empresa, saida))
+    assert validar_nota(empresa, dev) == []

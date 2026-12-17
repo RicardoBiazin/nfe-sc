@@ -133,7 +133,11 @@ class AbaEmitir(QWidget):
         self.pagto_desc = QLineEdit(); self.pagto_desc.setPlaceholderText("descrição (só para 'Outros')")
         self.info = QPlainTextEdit(); self.info.setPlaceholderText("Informações complementares (opcional)")
         self.info.setFixedHeight(60)
+        # Devolução (finNFe 4, entrada, chave referenciada): só vem de "Nota de devolução" na aba Notas.
+        self._devolucao: tuple[str, str, list[str]] = ("1", "1", [])
+        self.aviso_devolucao = QLabel(); self.aviso_devolucao.setWordWrap(True); self.aviso_devolucao.hide()
         g3 = QGroupBox("Operação, frete e pagamento"); f = QFormLayout(g3)
+        f.addRow(self.aviso_devolucao)
         f.addRow("Natureza da operação", self.natureza); f.addRow("Presença do comprador", self.presenca)
         f.addRow(self.marketplace); f.addRow("CNPJ do intermediador", self.interm_cnpj)
         f.addRow("ID na plataforma", self.interm_id)
@@ -337,7 +341,19 @@ class AbaEmitir(QWidget):
         tipo = self.pagto.currentData()
         valor = Decimal(0) if tipo == "90" else (para_decimal(self.pagto_valor.text(), None) or total)
         dados.pagamentos = [Pagamento(tipo=tipo, valor=valor, descricao=self.pagto_desc.text().strip())]
+        dados.finalidade, dados.tipo_nf, refs = self._devolucao
+        dados.referencias = list(refs)
         return dados
+
+    def _modo_devolucao(self, d: DadosNota):
+        self._devolucao = (d.finalidade, d.tipo_nf, list(d.referencias))
+        if d.finalidade == "4":
+            self.aviso_devolucao.setText(
+                "<b>Nota de devolução</b> (entrada, finalidade 4) da chave " + ", ".join(d.referencias)
+                + ". CFOP de entrada e 'Sem pagamento' já vêm preenchidos; confira o CSOSN com o contador.")
+            self.aviso_devolucao.show()
+        else:
+            self.aviso_devolucao.hide()
 
     def carregar(self, d: DadosNota):
         """Preenche a tela com uma nota anterior (duplicar)."""
@@ -361,6 +377,7 @@ class AbaEmitir(QWidget):
             self.pagto_desc.setText(d.pagamentos[0].descricao)
         self.pagto_valor.clear()
         self.info.setPlainText(d.info_complementar)
+        self._modo_devolucao(d)
 
     def preencher_padroes(self, empresa: Empresa | None):
         if empresa:
@@ -377,6 +394,7 @@ class AbaEmitir(QWidget):
         self.modalidade.setCurrentIndex(self.modalidade.findData("9"))
         self.presenca.setCurrentIndex(self.presenca.findData("2"))
         self.aviso_consulta.clear(); self.preencher_padroes(self.obter_empresa())
+        self._modo_devolucao(DadosNota(destinatario=None, itens=[]))
 
     # ------------------------------------------------------------ ações
     def _guardar_cliente(self, d: Destinatario):

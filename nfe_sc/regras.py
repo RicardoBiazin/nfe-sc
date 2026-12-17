@@ -4,8 +4,10 @@ from __future__ import annotations
 from decimal import Decimal
 
 from .banco import Empresa
-from .chave import cnpj_valido, cpf_valido, so_digitos
-from .modelos import CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, DadosNota, Destinatario, q2
+from .chave import chave_valida, cnpj_valido, cpf_valido, so_digitos
+import copy
+
+from .modelos import CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, DadosNota, Destinatario, Pagamento, Transporte, q2
 from .tabelas import UF_POR_CODIGO
 
 UFS = set(UF_POR_CODIGO.values())
@@ -40,6 +42,45 @@ def cfop_sugerido(tipo: str, id_dest: str, ind_ie_dest: str) -> str:
     if ind_ie_dest == "9":
         return "6107" if producao else "6108"
     return "6101" if producao else "6102"
+
+
+# Primeiro dígito do CFOP por operação (idDest 1, 2, 3): saída 5/6/7, entrada 1/2/3.
+_DIGITO_CFOP = {"1": {"1": "5", "2": "6", "3": "7"}, "0": {"1": "1", "2": "2", "3": "3"}}
+
+# Devolução de venda (entrada): a mesma operação da venda, no grupo de entrada. Venda de produção própria
+# (x101, x107) volta como x201; de revenda (x102, x108), como x202. 6107/6108 (não contribuinte de fora do estado)
+# não têm par próprio: voltam como 2201/2202.
+_DEVOLUCAO_CFOP = {"101": "201", "107": "201", "102": "202", "108": "202"}
+
+
+def cfop_devolucao(cfop_venda: str) -> str:
+    """CFOP de entrada para a devolução de uma venda (5102 -> 1202, 6108 -> 2202...). Vazio se não souber."""
+    if len(cfop_venda) != 4 or cfop_venda[0] not in "567" or cfop_venda[1:] not in _DEVOLUCAO_CFOP:
+        return ""
+    return {"5": "1", "6": "2", "7": "3"}[cfop_venda[0]] + _DEVOLUCAO_CFOP[cfop_venda[1:]]
+
+
+def dados_devolucao(venda: DadosNota, chave_venda: str, numero_venda: int | None = None) -> DadosNota:
+    """Nota de devolução (entrada, finNFe 4) de uma venda a consumidor: os mesmos itens, valores e destinatário, o
+    CFOP de entrada, a chave da venda referenciada e 'sem pagamento' (tPag 90, exigido em devolução).
+    O CSOSN fica o da venda: confira com o contador antes de emitir."""
+    d = copy.deepcopy(venda)
+    for i in d.itens:
+        i.cfop = cfop_devolucao(i.cfop) or i.cfop
+    d.finalidade = "4"
+    d.tipo_nf = "0"
+    d.referencias = [so_digitos(chave_venda)]
+    d.natureza = "Devolucao de venda"
+    d.pagamentos = [Pagamento(tipo="90", valor=Decimal(0))]
+    d.transporte = Transporte()
+    d.ind_intermed = "0"
+    d.intermediador_cnpj = ""
+    d.intermediador_id = ""
+    d.info_fisco = ""
+    ref = f"NF-e n. {numero_venda}, " if numero_venda else "NF-e "
+    d.info_complementar = f"Devolucao referente a {ref}chave {so_digitos(chave_venda)}."
+    d.data_emissao = None
+    return d
 
 
 def responsavel_tecnico(e: Empresa) -> dict[str, str]:
@@ -127,9 +168,11 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
             erros.append(p + "informe a unidade.")
         if len(i.cfop) != 4 or not i.cfop.isdigit():
             erros.append(p + "CFOP precisa ter 4 dígitos.")
-        elif i.cfop[0] != {"1": "5", "2": "6", "3": "7"}[id_dest]:
-            erros.append(p + f"CFOP {i.cfop} não combina com a operação "
-                         f"({'dentro do estado (5xxx)' if id_dest == '1' else 'interestadual (6xxx)' if id_dest == '2' else 'exterior (7xxx)'}).")
+        elif d.tipo_nf in _DIGITO_CFOP and i.cfop[0] != _DIGITO_CFOP[d.tipo_nf][id_dest]:
+            g = _DIGITO_CFOP[d.tipo_nf][id_dest]
+            lugar = {"1": "dentro do estado", "2": "interestadual", "3": "exterior"}[id_dest]
+            erros.append(p + f"CFOP {i.cfop} não combina com a operação ({'entrada' if d.tipo_nf == '0' else 'saída'} "
+                         f"{lugar}: {g}xxx).")
         if i.csosn not in CSOSN:
             erros.append(p + f"CSOSN {i.csosn} não suportado nesta versão ({', '.join(CSOSN)}).")
         if i.csosn == "101" and not 0 < i.p_cred_sn <= 100:
@@ -142,6 +185,19 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
             erros.append(p + "código de barras deve ter 8, 12, 13 ou 14 dígitos (ou SEM GTIN).")
         if i.desconto < 0 or i.desconto > i.valor_produto:
             erros.append(p + "desconto inválido.")
+
+    if d.finalidade not in ("1", "4"):
+        erros.append("Finalidade da nota: 1 (normal) ou 4 (devolução).")
+    if d.tipo_nf not in ("0", "1"):
+        erros.append("Tipo da nota: 0 (entrada) ou 1 (saída).")
+    for ref in d.referencias:
+        if not chave_valida(so_digitos(ref)):
+            erros.append(f"Chave referenciada inválida: {ref} (44 dígitos, com o dígito verificador certo).")
+    if d.finalidade == "4":
+        if not d.referencias:
+            erros.append("Nota de devolução precisa da chave da nota devolvida.")
+        if not d.pagamentos or any(p.tipo != "90" for p in d.pagamentos):
+            erros.append("Nota de devolução vai com pagamento 'Sem pagamento' (90).")
 
     total = d.totais()["vNF"]
     if d.itens and total <= 0:
