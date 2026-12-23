@@ -9,6 +9,35 @@ from pathlib import Path
 
 from .config import pasta_dados
 
+# A chave é única por empresa, não no banco todo: a venda de uma empresa cadastrada é a compra de outra.
+COLUNAS_NOTAS = """(
+    id INTEGER PRIMARY KEY,
+    empresa_id INTEGER NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    ambiente TEXT NOT NULL,
+    serie TEXT NOT NULL,
+    n_nf INTEGER NOT NULL,
+    chave TEXT,
+    situacao TEXT NOT NULL DEFAULT 'pendente',
+    dest_doc TEXT NOT NULL DEFAULT '',
+    dest_nome TEXT NOT NULL DEFAULT '',
+    dest_uf TEXT NOT NULL DEFAULT '',
+    origem TEXT NOT NULL DEFAULT 'emitida',
+    v_nf TEXT NOT NULL DEFAULT '0',
+    dh_emissao TEXT,
+    c_stat TEXT NOT NULL DEFAULT '',
+    protocolo TEXT NOT NULL DEFAULT '',
+    recibo TEXT NOT NULL DEFAULT '',
+    mensagem TEXT,
+    nfe_xml BLOB,
+    proc_xml BLOB,
+    dados_json TEXT,
+    criado_em TEXT NOT NULL,
+    UNIQUE (empresa_id, chave)
+)"""
+
+# Inutilização homologada (102) ou que já estava registrada na SEFAZ (563).
+INUTILIZADA = ("102", "563")
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS empresas (
     id INTEGER PRIMARY KEY,
@@ -87,29 +116,7 @@ CREATE TABLE IF NOT EXISTS numeracao (
     proximo INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (empresa_id, ambiente, serie)
 );
-CREATE TABLE IF NOT EXISTS notas (
-    id INTEGER PRIMARY KEY,
-    empresa_id INTEGER NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
-    ambiente TEXT NOT NULL,
-    serie TEXT NOT NULL,
-    n_nf INTEGER NOT NULL,
-    chave TEXT UNIQUE,
-    situacao TEXT NOT NULL DEFAULT 'pendente',
-    dest_doc TEXT NOT NULL DEFAULT '',
-    dest_nome TEXT NOT NULL DEFAULT '',
-    dest_uf TEXT NOT NULL DEFAULT '',
-    origem TEXT NOT NULL DEFAULT 'emitida',
-    v_nf TEXT NOT NULL DEFAULT '0',
-    dh_emissao TEXT,
-    c_stat TEXT NOT NULL DEFAULT '',
-    protocolo TEXT NOT NULL DEFAULT '',
-    recibo TEXT NOT NULL DEFAULT '',
-    mensagem TEXT,
-    nfe_xml BLOB,
-    proc_xml BLOB,
-    dados_json TEXT,
-    criado_em TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS notas """ + COLUNAS_NOTAS + """;
 CREATE INDEX IF NOT EXISTS ix_notas_numero ON notas (empresa_id, ambiente, serie, n_nf);
 CREATE INDEX IF NOT EXISTS ix_notas_empresa ON notas (empresa_id, ambiente, dh_emissao);
 CREATE TABLE IF NOT EXISTS eventos (
@@ -255,6 +262,14 @@ class _ConexaoSegura:
         with self.trava:
             self._con.executescript(sql)
 
+    def copiar_para(self, destino):
+        with self.trava:
+            copia = sqlite3.connect(destino)
+            try:
+                self._con.backup(copia)
+            finally:
+                copia.close()
+
     def close(self):
         with self.trava:
             self._con.close()
@@ -280,6 +295,24 @@ class Banco:
             self.con.execute("ALTER TABLE notas ADD COLUMN dados_json TEXT")
         if "origem" not in notas:
             self.con.execute("ALTER TABLE notas ADD COLUMN origem TEXT NOT NULL DEFAULT 'emitida'")
+        self._migrar_chave_por_empresa()
+
+    def _migrar_chave_por_empresa(self):
+        """Até a 0.4.1 a chave era única no banco todo. O SQLite não tira UNIQUE de coluna: refaz a tabela numa
+        transação, depois de guardar uma cópia do banco ao lado."""
+        def colunas(indice):
+            return [r["name"] for r in self.con.execute(f"PRAGMA index_info({indice})")]
+        if not any(r["unique"] and colunas(r["name"]) == ["chave"] for r in self.con.execute("PRAGMA index_list(notas)")):
+            return
+        if self.con.execute("SELECT 1 FROM notas LIMIT 1").fetchone():
+            self.con.copiar_para(self.caminho.with_name(self.caminho.stem + "_antes_da_0.4.2.db"))
+        with self._transacao():
+            nomes = ", ".join(r["name"] for r in self.con.execute("PRAGMA table_info(notas)"))
+            self.con.execute("CREATE TABLE notas_nova " + COLUNAS_NOTAS)
+            self.con.execute(f"INSERT INTO notas_nova ({nomes}) SELECT {nomes} FROM notas")
+            self.con.execute("DROP TABLE notas")
+            self.con.execute("ALTER TABLE notas_nova RENAME TO notas")
+        self.con.executescript(ESQUEMA)          # recria os índices, que saíram com a tabela antiga
 
     def fechar(self):
         self.con.close()
@@ -291,7 +324,11 @@ class Banco:
 
         def __enter__(self):
             self.con.trava.acquire()
-            self.con.execute("BEGIN IMMEDIATE")
+            try:
+                self.con.execute("BEGIN IMMEDIATE")
+            except BaseException:            # banco ocupado: sem isto a trava ficaria presa e a tela congelaria
+                self.con.trava.release()
+                raise
 
         def __exit__(self, tipo, *_):
             try:
@@ -413,6 +450,17 @@ class Banco:
         self.con.execute("DELETE FROM produtos WHERE codigo=?", (codigo,))
 
     # ------------------------------------------------------------ numeração
+    def _pular_inutilizados(self, empresa_id: int, ambiente: str, serie: str, n: int) -> int:
+        """`n`, ou o primeiro número depois dele que não esteja numa faixa inutilizada."""
+        while True:
+            fim = self.con.execute(
+                "SELECT MAX(n_fin) FROM inutilizacoes WHERE empresa_id=? AND ambiente=? AND serie=? "
+                "AND c_stat IN (?, ?) AND ? BETWEEN n_ini AND n_fin",
+                (empresa_id, ambiente, serie, *INUTILIZADA, n)).fetchone()[0]
+            if fim is None:
+                return n
+            n = fim + 1
+
     def reservar_numero(self, empresa_id: int, ambiente: str, serie: str) -> int:
         """Reserva o próximo nNF de forma atômica."""
         with self._transacao():
@@ -422,6 +470,7 @@ class Banco:
             n = self.con.execute(
                 "SELECT proximo FROM numeracao WHERE empresa_id=? AND ambiente=? AND serie=?",
                 (empresa_id, ambiente, serie)).fetchone()[0]
+            n = self._pular_inutilizados(empresa_id, ambiente, serie, n)
             self.con.execute(
                 "UPDATE numeracao SET proximo=? WHERE empresa_id=? AND ambiente=? AND serie=?",
                 (n + 1, empresa_id, ambiente, serie))
@@ -440,7 +489,7 @@ class Banco:
         r = self.con.execute(
             "SELECT proximo FROM numeracao WHERE empresa_id=? AND ambiente=? AND serie=?",
             (empresa_id, ambiente, serie)).fetchone()
-        return r[0] if r else 1
+        return self._pular_inutilizados(empresa_id, ambiente, serie, r[0] if r else 1)
 
     def definir_proximo_numero(self, empresa_id: int, ambiente: str, serie: str, n: int):
         """Para quem já emitia por outro sistema com a mesma série."""
@@ -470,8 +519,8 @@ class Banco:
     def nota(self, id_: int) -> sqlite3.Row | None:
         return self.con.execute("SELECT * FROM notas WHERE id=?", (id_,)).fetchone()
 
-    def nota_por_chave(self, chave: str) -> sqlite3.Row | None:
-        return self.con.execute("SELECT * FROM notas WHERE chave=?", (chave,)).fetchone()
+    def nota_por_chave(self, chave: str, empresa_id: int) -> sqlite3.Row | None:
+        return self.con.execute("SELECT * FROM notas WHERE chave=? AND empresa_id=?", (chave, empresa_id)).fetchone()
 
     def notas(self, empresa_id: int, ambiente: str | None = None, situacao: str = "",
               busca: str = "", inicio: str = "", fim: str = "", origem: str = "") -> list[sqlite3.Row]:

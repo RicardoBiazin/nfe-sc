@@ -1,5 +1,50 @@
 # Histórico
 
+## 0.4.2 — 23/12/2026
+
+Correções de uma revisão completa do programa. Nenhuma nota já emitida muda.
+
+**Emissão e SEFAZ**
+
+- **Número que não pode voltar não volta**: 539 (ocupado por outra nota) e 206 (inutilizado) guardam o número também
+  quando a recusa vem no lote ou no recibo, não só no protocolo. O próximo número pula as faixas já inutilizadas. Antes
+  a emissão seguinte pegava o mesmo número e era recusada de novo.
+- **204 no lote e resposta sem código** deixam a nota "indefinida", para reconsultar, em vez de rejeitada. Se algo falha
+  antes do envio, o número é devolvido.
+- **Cancelamento e carta de correção com a resposta perdida (573)**: o cancelamento consulta a chave e marca a nota como
+  cancelada; a carta confere se a SEFAZ já tem o mesmo texto (só registra) ou outra carta (usa a sequência seguinte, até
+  a 20ª). A consulta da chave guarda os eventos que a SEFAZ devolve.
+- **CRT 2 (Simples com excesso de sublimite) não emite mais**: essa empresa paga o ICMS pelo regime normal e a SEFAZ
+  recusa CSOSN (591). O programa explica antes de enviar.
+- **Opção "Consumidor final"** no destinatário contribuinte: desmarque quando o cliente compra para revender
+  (`indFinal` 0). Não contribuinte é sempre consumidor final (696).
+- **Presença 4 saiu da lista** (é da NFC-e, 794). Transportadora ou volumes com o frete "9 - Sem transporte" são
+  apontados, porque não iriam na nota.
+- **DANFE de nota cancelada** sai com a marca de cancelada.
+
+**Tela de emissão**
+
+- Trocar o CPF/CNPJ do destinatário limpa os dados da pessoa anterior, e uma consulta de CNPJ que chega atrasada não
+  preenche mais o cliente errado.
+- Depois de autorizada, a tela é limpa: um segundo clique não emite a mesma venda de novo.
+- `1.500` vale mil e quinhentos (antes virava 1,50); valor pago "0" continua 0; "Limpar" volta o pagamento para Pix e
+  sai do modo devolução; o rateio de frete e desconto nunca fica negativo.
+
+**Empresa, notas recebidas e importação**
+
+- "Próximo nº" acompanha o ambiente e a série escolhidos. Cadastrar de novo um CNPJ que já existe não zera a numeração,
+  e nada é gravado se a pessoa desistir de uma das perguntas.
+- Remover uma empresa não apaga o certificado e a senha que outra empresa ainda usa.
+- *Ciência e baixar XML* em nota que já tem a ciência só baixa o XML.
+- ZIP corrompido ou com senha e XML incompleto entram na lista de problemas, sem parar o resto da importação.
+
+**Banco**: a mesma nota pode estar em duas empresas do programa (você vende para a sua outra empresa). Na primeira
+abertura a tabela de notas é refeita e uma cópia do banco anterior fica ao lado, em `nfe_sc_antes_da_0.4.2.db`.
+
+**Testes**: 42 novos, um deles confere que o repositório só tem chaves de acesso de CNPJ fictício.
+
+Golden novo `venda_revenda_contribuinte_pr_producao` (mesmo resultado no HubB2C 0.80.1); os antigos não mudaram.
+
 ## 0.4.1 — 23/12/2026
 
 - **Texto colado do Word ou do celular não derruba mais a nota**: travessão, aspas curvas, reticências, marcadores e

@@ -132,6 +132,11 @@ def inutilizacao(tp_amb: str, cnpj: str, serie: int, n_ini: int, n_fin: int, jus
     return r
 
 
+def xml_do_evento(proc: etree._Element) -> bytes:
+    """<procEventoNFe> que veio dentro de outra resposta, como arquivo próprio."""
+    return etree.tostring(etree.fromstring(etree.tostring(proc, with_tail=False)), xml_declaration=True, encoding="UTF-8")
+
+
 def proc_evento(evento_el: etree._Element, ret_evento: etree._Element) -> bytes:
     """<procEventoNFe>: evento assinado + retorno da SEFAZ (o que vale como comprovante)."""
     proc = _raiz("procEventoNFe", "1.00")

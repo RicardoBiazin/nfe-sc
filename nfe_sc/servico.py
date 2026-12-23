@@ -23,6 +23,11 @@ DENEGADA = ("110", "301", "302", "303")
 DUPLICIDADE = ("204",)
 # 539: o número já é de OUTRA NF-e (chave diferente): rejeita e NÃO devolve o número (está ocupado).
 NUMERO_OCUPADO = "539"
+# 206: o número foi inutilizado. Também não volta: devolvido, a próxima emissão pegaria o mesmo e seria rejeitada igual.
+NUMERO_INUTILIZADO = "206"
+# 573: esse evento (tipo e sequência) já está na SEFAZ, em geral porque a resposta anterior se perdeu.
+EVENTO_DUPLICADO = "573"
+MAX_CARTAS = 20                 # a SEFAZ aceita até 20 cartas de correção por NF-e
 CANCELAMENTO_OK = ("135", "155")
 CCE_OK = ("135", "136")
 
@@ -33,6 +38,7 @@ DICAS = {
     "281": "Certificado digital vencido.",
     "848": "Transporte 'próprio' (3 ou 4) exige que o transportador seja o próprio remetente/destinatário. Para "
            "transportadora use frete por conta do remetente (CIF) ou do destinatário (FOB).",
+    "206": "Esse número foi inutilizado. O programa já passou para o próximo: emita de novo.",
     "209": "A inscrição estadual (IE) da empresa não confere com o cadastro da SEFAZ.",
     "539": "O número já foi usado por outra NF-e (chave diferente), por exemplo emitida em outro sistema. "
            "Ajuste o próximo número em Configurar empresa e emita de novo.",
@@ -115,13 +121,17 @@ class Emissor:
         self._conferir(dados)
         self.preparar(dados, 1)         # valida sem queimar número em erro de digitação
         n = self.banco.reservar_numero(e.id, e.ambiente, e.serie)
-        nfe, chave = self.preparar(dados, n)
         d = dados.destinatario
-        nota_id = self.banco.inserir_nota(
-            empresa_id=e.id, ambiente=e.ambiente, serie=e.serie, n_nf=n, chave=chave,
-            situacao="pendente", dest_doc=so_digitos(d.documento), dest_nome=d.nome, dest_uf=d.uf,
-            v_nf=str(dados.totais()["vNF"]), dh_emissao=nfe.findtext(".//{*}dhEmi"),
-            nfe_xml=etree.tostring(nfe), dados_json=dados_para_json(dados))
+        try:
+            nfe, chave = self.preparar(dados, n)
+            nota_id = self.banco.inserir_nota(
+                empresa_id=e.id, ambiente=e.ambiente, serie=e.serie, n_nf=n, chave=chave,
+                situacao="pendente", dest_doc=so_digitos(d.documento), dest_nome=d.nome, dest_uf=d.uf,
+                v_nf=str(dados.totais()["vNF"]), dh_emissao=nfe.findtext(".//{*}dhEmi"),
+                nfe_xml=etree.tostring(nfe), dados_json=dados_para_json(dados))
+        except Exception:           # nada foi enviado: o número volta
+            self.banco.devolver_numero(e.id, e.ambiente, e.serie, n)
+            raise
         return self._enviar(nota_id, nfe)
 
     def _enviar(self, nota_id: int, nfe: etree._Element) -> Resultado:
@@ -136,7 +146,7 @@ class Emissor:
             return self._aguardar_recibo(nota_id, nfe, texto(ret, "nRec"))
         if c == "104":
             return self._tratar_protocolo(nota_id, nfe, filho(ret, "protNFe"))
-        return self._rejeitada(nota_id, c, texto(ret, "xMotivo"))
+        return self._recusada(nota_id, c, texto(ret, "xMotivo"))
 
     def _aguardar_recibo(self, nota_id: int, nfe, recibo: str, tentativas: int = 8) -> Resultado:
         for _ in range(tentativas):
@@ -149,7 +159,7 @@ class Emissor:
             if c == "104":
                 return self._tratar_protocolo(nota_id, nfe, filho(ret, "protNFe"))
             if c not in ("105",):
-                return self._rejeitada(nota_id, c, texto(ret, "xMotivo"))
+                return self._recusada(nota_id, c, texto(ret, "xMotivo"))
         return self._indefinida(nota_id, "A SEFAZ ainda está processando o lote. Use 'Reconsultar'.")
 
     def _tratar_protocolo(self, nota_id: int, nfe, prot) -> Resultado:
@@ -170,12 +180,18 @@ class Emissor:
             nota = self.banco.nota(nota_id)
             return Resultado(nota_id, "denegada", nota["chave"], nota["n_nf"], c_stat=c,
                              mensagem=_msg(c, motivo))
+        return self._recusada(nota_id, c, motivo)
+
+    def _recusada(self, nota_id: int, c: str, motivo: str) -> Resultado:
+        """Resposta que não autoriza, no lote ou no protocolo: decide se a nota é rejeitada e se o número volta."""
+        if not c:
+            return self._indefinida(nota_id, "A SEFAZ respondeu sem código de situação. Use 'Reconsultar'.")
         if c in DUPLICIDADE:
             return self._indefinida(nota_id, _msg(c, motivo) + " Use 'Reconsultar' para conferir.")
-        return self._rejeitada(nota_id, c, motivo, devolver=c != NUMERO_OCUPADO)
+        return self._rejeitada(nota_id, c, motivo, devolver=c not in (NUMERO_OCUPADO, NUMERO_INUTILIZADO))
 
     def _rejeitada(self, nota_id: int, c_stat: str, motivo: str, devolver: bool = True) -> Resultado:
-        """Rejeição não consome o número: se ele foi o último reservado, volta o contador (exceto 539)."""
+        """Rejeição não consome o número: se ele foi o último reservado, volta o contador (exceto 539 e 206)."""
         nota = self.banco.nota(nota_id)
         msg = _msg(c_stat, motivo)
         self.banco.atualizar_nota(nota_id, situacao="rejeitada", c_stat=c_stat, mensagem=msg)
@@ -214,6 +230,7 @@ class Emissor:
             raise ErroSefaz(f"A consulta falhou e a nota continua {nota['situacao']}. Tente de novo mais tarde. {erro}",
                             erro.status, erro.corpo) from None
         c, motivo = texto(ret, "cStat"), texto(ret, "xMotivo")
+        self._guardar_eventos(ret, nota["chave"])
         prot = filho(ret, "protNFe")
         if c in AUTORIZADA and prot is not None and nota["nfe_xml"]:
             return self._tratar_protocolo(nota_id, etree.fromstring(bytes(nota["nfe_xml"])), prot)
@@ -232,6 +249,24 @@ class Emissor:
                          mensagem=_msg(c, motivo))
 
     # ------------------------------------------------------------ eventos
+    def _guardar_eventos(self, ret: etree._Element, chave: str) -> dict[tuple[str, int], etree._Element]:
+        """Eventos (procEventoNFe) que a SEFAZ devolve junto da consulta da chave: guarda os que faltam aqui."""
+        ns = f"{{{xml_nfe.NS_NFE}}}"
+        achados = {}
+        ja_tenho = {(e["tipo"], e["n_seq"]) for e in self.banco.eventos(chave)}
+        for proc in ret.iter(f"{ns}procEventoNFe"):
+            inf, reg = filho(proc.find(f"{ns}evento"), "infEvento"), filho(proc.find(f"{ns}retEvento"), "infEvento")
+            tipo, n_seq = texto(inf, "tpEvento"), texto(inf, "nSeqEvento")
+            if not tipo or not n_seq.isdigit() or texto(inf, "chNFe") != chave:
+                continue
+            achados[tipo, int(n_seq)] = inf
+            if (tipo, int(n_seq)) not in ja_tenho:
+                descr = texto(inf, "xCorrecao") or texto(inf, "xJust") or texto(inf, "descEvento")
+                rotulo = {"110110": "Carta de correção: ", "110111": "Cancelamento: "}.get(tipo, "")
+                self.banco.inserir_evento(chave, tipo, int(n_seq), texto(reg, "cStat"), texto(reg, "nProt"),
+                                          rotulo + descr, mensagens.xml_do_evento(proc))
+        return achados
+
     def _enviar_evento(self, env: etree._Element, tipo: str) -> etree._Element:
         ev = env.find(f"{{{xml_nfe.NS_NFE}}}evento")
         assinatura.assinar(ev, "infEvento", self.cert)
@@ -264,6 +299,8 @@ class Emissor:
                                       mensagem="Cancelada: " + justificativa)
             return Resultado(nota_id, "cancelada", nota["chave"], nota["n_nf"], texto(inf, "nProt"), c,
                              motivo)
+        if c == EVENTO_DUPLICADO:       # já cancelada lá (a resposta anterior se perdeu): traz a situação de lá
+            return self.reconsultar(nota_id)
         return Resultado(nota_id, nota["situacao"], nota["chave"], nota["n_nf"], c_stat=c,
                          mensagem=_msg(c or texto(ret, "cStat"), motivo or texto(ret, "xMotivo")))
 
@@ -276,10 +313,23 @@ class Emissor:
         if not 15 <= len(correcao) <= 1000:
             raise ErroValidacao(["O texto da correção precisa ter de 15 a 1000 caracteres."])
         n_seq = self.banco.proximo_seq_evento(nota["chave"], "110110")
-        env = mensagens.carta_correcao(self.amb.tp_amb, self.empresa.cnpj, nota["chave"], correcao, n_seq)
-        ev, ret = self._enviar_evento(env, "110110")
-        inf = filho(filho(ret, "retEvento"), "infEvento")
-        c, motivo = texto(inf, "cStat"), texto(inf, "xMotivo")
+        while True:
+            if n_seq > MAX_CARTAS:
+                raise ErroValidacao([f"Esta nota já tem {MAX_CARTAS} cartas de correção, o máximo que a SEFAZ aceita."])
+            env = mensagens.carta_correcao(self.amb.tp_amb, self.empresa.cnpj, nota["chave"], correcao, n_seq)
+            ev, ret = self._enviar_evento(env, "110110")
+            inf = filho(filho(ret, "retEvento"), "infEvento")
+            c, motivo = texto(inf, "cStat"), texto(inf, "xMotivo")
+            if c != EVENTO_DUPLICADO:
+                break
+            # Essa sequência já está na SEFAZ: ou é esta mesma carta (a resposta se perdeu) ou outra, feita noutro lugar.
+            la = self._guardar_eventos(self.sefaz.consultar_chave(
+                mensagens.consulta_chave(self.amb.tp_amb, nota["chave"])), nota["chave"])
+            mesma = la.get(("110110", n_seq))
+            if mesma is not None and texto(mesma, "xCorrecao") == correcao:
+                return Resultado(nota_id, nota["situacao"], nota["chave"], nota["n_nf"], c_stat=c,
+                                 mensagem="A SEFAZ já tinha registrado esta carta de correção na tentativa anterior.")
+            n_seq = max(n_seq + 1, self.banco.proximo_seq_evento(nota["chave"], "110110"))
         if c in CCE_OK:
             proc = mensagens.proc_evento(ev, filho(ret, "retEvento"))
             self.banco.inserir_evento(nota["chave"], "110110", n_seq, c, texto(inf, "nProt"),

@@ -15,7 +15,7 @@ from ..tabelas import municipios_da_uf, nome_municipio
 from .comum import em_segundo_plano, mostrar_erro
 
 CRTS = [("1", "1 - Simples Nacional"), ("4", "4 - MEI (Simples Nacional)"),
-        ("2", "2 - Simples Nacional, excesso de sublimite")]
+        ("2", "2 - Simples Nacional, excesso de sublimite (não emite nesta versão)")]
 
 
 def combo(opcoes, atual) -> QComboBox:
@@ -55,10 +55,9 @@ class DialogoEmpresa(QDialog):
         self.natureza = QLineEdit(self.e.natureza_padrao)
         self.fone = QLineEdit(self.e.fone)
         self.email = QLineEdit(self.e.email)
-        self._proximo_original = None
-        if self.e.id:
-            self._proximo_original = banco.proximo_numero(self.e.id, self.e.ambiente, self.e.serie)
-            self.proximo.setValue(self._proximo_original)
+        self._mostrar_proximo()
+        self.ambiente.currentIndexChanged.connect(self._mostrar_proximo)
+        self.serie.valueChanged.connect(self._mostrar_proximo)
         f.addRow("CNPJ", linha)
         f.addRow("Razão social", self.razao)
         f.addRow("Nome fantasia", self.fantasia)
@@ -120,6 +119,11 @@ class DialogoEmpresa(QDialog):
         botoes = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         botoes.accepted.connect(self._salvar); botoes.rejected.connect(self.reject)
         lay = QVBoxLayout(self); lay.addWidget(abas); lay.addWidget(botoes)
+
+    def _mostrar_proximo(self, *_):
+        """A numeração é por (ambiente, série): trocar um dos dois mostra o contador daquele par."""
+        if self.e.id:
+            self.proximo.setValue(self.banco.proximo_numero(self.e.id, self.ambiente.currentData(), str(self.serie.value())))
 
     # ------------------------------------------------------------ consultas
     def _buscar_cnpj(self):
@@ -260,15 +264,17 @@ class DialogoEmpresa(QDialog):
         if problemas and e.ambiente == "producao":
             QMessageBox.warning(self, "Empresa", "Corrija antes de usar em produção:\n\n• " + "\n• ".join(problemas))
             return
+        # Pergunta tudo antes de gravar: recusar não pode deixar a empresa salva pela metade. A empresa pode já existir
+        # mesmo em "Nova empresa" (CNPJ repetido): a numeração dela também não volta sem perguntar.
+        existente = self.banco.empresa_por_cnpj(e.cnpj)
+        atual = self.banco.proximo_numero(existente.id, e.ambiente, e.serie) if existente else 1
+        novo = self.proximo.value()
+        if novo < atual and QMessageBox.question(
+                self, "Numeração", f"Voltar a numeração de {atual} para {novo}? "
+                "Só faça isso se esses números NÃO foram usados em nenhuma NF-e."
+        ) != QMessageBox.StandardButton.Yes:
+            return
         self.e = self.banco.salvar_empresa(e)
-        # A numeração é por (ambiente, série): só grava se a pessoa mexeu no número. Trocar de
-        # ambiente ou de série sem mexer começa do 1 no novo, sem herdar o contador do outro.
-        if self._proximo_original is None or self.proximo.value() != self._proximo_original:
-            if self._proximo_original is not None and self.proximo.value() < self._proximo_original:
-                if QMessageBox.question(
-                        self, "Numeração", f"Voltar a numeração para {self.proximo.value()}? "
-                        "Só faça isso se esses números NÃO foram usados em nenhuma NF-e."
-                ) != QMessageBox.StandardButton.Yes:
-                    return
-            self.banco.definir_proximo_numero(self.e.id, self.e.ambiente, self.e.serie, self.proximo.value())
+        if novo != atual:
+            self.banco.definir_proximo_numero(self.e.id, self.e.ambiente, self.e.serie, novo)
         self.accept()

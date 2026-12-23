@@ -70,7 +70,7 @@ def _tp_amb(empresa: Empresa) -> str:
 def _resumo_nfe(banco: Banco, empresa: Empresa, res: etree._Element, r: ResumoSync):
     chave = importar._t(res, "chNFe")
     situacao, c_stat = SITUACAO_RESUMO.get(importar._t(res, "cSitNFe"), ("autorizada", "100"))
-    existente = banco.nota_por_chave(chave)
+    existente = banco.nota_por_chave(chave, empresa.id)
     if existente:
         # nunca rebaixa uma nota que já tem XML; só atualiza a situação (ex.: virou cancelada)
         if existente["situacao"] != situacao and situacao == "cancelada":
@@ -86,9 +86,9 @@ def _resumo_nfe(banco: Banco, empresa: Empresa, res: etree._Element, r: ResumoSy
     r.resumos += 1
 
 
-def _res_evento(banco: Banco, res: etree._Element, r: ResumoSync):
+def _res_evento(banco: Banco, empresa: Empresa, res: etree._Element, r: ResumoSync):
     chave, tipo = importar._t(res, "chNFe"), importar._t(res, "tpEvento")
-    nota = banco.nota_por_chave(chave)
+    nota = banco.nota_por_chave(chave, empresa.id)
     if not nota:
         return
     n_seq = int(importar._t(res, "nSeqEvento") or 1)
@@ -108,7 +108,7 @@ def processar_documento(banco: Banco, empresa: Empresa, esquema: str, xml: bytes
         if resultado in ("importada", "atualizada"):
             r.completas += 1
     elif esquema.startswith("resEvento"):
-        _res_evento(banco, raiz, r)
+        _res_evento(banco, empresa, raiz, r)
     elif esquema.startswith("procEventoNFe"):
         try:
             importar.importar_xml(banco, empresa, xml)
@@ -172,8 +172,9 @@ def dar_ciencia_e_baixar(banco: Banco, empresa: Empresa, certificado, sefaz, not
     if nota["proc_xml"]:
         return "Essa nota já tem o XML completo."
     chave, tp = nota["chave"], _tp_amb(empresa)
-    n_seq = banco.proximo_seq_evento(chave, "210210")
-    env = mensagens.ciencia_da_operacao(tp, empresa.cnpj, chave, n_seq)
+    if any(e["tipo"] == "210210" for e in banco.eventos(chave)):     # já registrada: só falta o XML
+        return baixar_xml(banco, empresa, sefaz, nota_id)
+    env = mensagens.ciencia_da_operacao(tp, empresa.cnpj, chave)
     ev = env.find(_q("evento"))
     assinatura.assinar(ev, "infEvento", certificado)
     try:
@@ -184,9 +185,8 @@ def dar_ciencia_e_baixar(banco: Banco, empresa: Empresa, certificado, sefaz, not
     inf = filho(filho(ret, "retEvento"), "infEvento")
     c, motivo = texto(inf, "cStat"), texto(inf, "xMotivo")
     if c in ("135", "136", "573"):                              # 573: a ciência já tinha sido registrada
-        if c != "573":
-            banco.inserir_evento(chave, "210210", n_seq, c, texto(inf, "nProt"), "Ciência da operação",
-                                 mensagens.proc_evento(ev, filho(ret, "retEvento")))
+        banco.inserir_evento(chave, "210210", 1, c, texto(inf, "nProt"), "Ciência da operação",
+                             mensagens.proc_evento(ev, filho(ret, "retEvento")) if c != "573" else None)
     else:
         raise ErroSefaz(f"A SEFAZ não registrou a ciência: {c or texto(ret, 'cStat')} - "
                         f"{motivo or texto(ret, 'xMotivo')}")
@@ -200,7 +200,7 @@ def baixar_xml(banco: Banco, empresa: Empresa, sefaz, nota_id: int) -> str:
     c = texto(ret, "cStat")
     if c != "138":
         return (f"Ciência registrada, mas o XML ainda não está disponível ({c} - {texto(ret, 'xMotivo')}). "
-                "Use 'Baixar XML' de novo em alguns minutos.")
+                "Use 'Ciência e baixar XML' de novo em alguns minutos.")
     r = ResumoSync()
     for _, esquema, xml in _documentos(ret):
         processar_documento(banco, empresa, esquema, xml, r)

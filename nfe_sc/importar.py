@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -109,7 +110,7 @@ def dados_de_nfe(nfe: etree._Element) -> DadosNota:
         destinatario=destinatario, itens=itens, pagamentos=pagamentos, natureza=_t(ide, "natOp"),
         ind_pres=_t(ide, "indPres") or "2", ind_intermed="1" if _t(ide, "indIntermed") == "1" else "0",
         intermediador_cnpj=_t(inf, "infIntermed/CNPJ"), intermediador_id=_t(inf, "infIntermed/idCadIntTran"),
-        transporte=transporte)
+        transporte=transporte, ind_final=_t(ide, "indFinal") or "1")
 
 
 # ---------------------------------------------------------------- leitura de arquivos
@@ -143,7 +144,9 @@ def _importar_nfe_proc(banco: Banco, empresa: Empresa, proc, resumo: Resumo) -> 
     if nfe is None or prot is None:
         raise ValueError("nfeProc sem NFe ou sem protocolo")
     inf = nfe.find(_q("infNFe"))
-    ide = inf.find(_q("ide"))
+    ide = inf.find(_q("ide")) if inf is not None else None
+    if ide is None:
+        raise ValueError("NF-e incompleta (sem infNFe ou ide)")
     if _t(ide, "mod") != "55":
         raise ValueError(f"modelo {_t(ide, 'mod')} (só NF-e modelo 55)")
     meu = so_digitos(empresa.cnpj)
@@ -174,7 +177,7 @@ def _importar_nfe_proc(banco: Banco, empresa: Empresa, proc, resumo: Resumo) -> 
     ambiente = AMBIENTE_POR_TPAMB.get(_t(ide, "tpAmb"), empresa.ambiente)
     resumo.ambiente = resumo.ambiente or ambiente
 
-    existente = banco.nota_por_chave(chave)
+    existente = banco.nota_por_chave(chave, empresa.id)
     if existente:
         if existente["proc_xml"]:
             resumo.ja_existiam += 1
@@ -204,7 +207,7 @@ def _importar_evento(banco: Banco, empresa: Empresa, evento, ret, xml: bytes, re
     c_stat = _t(ret, "infEvento/cStat")
     if c_stat not in EVENTO_OK:
         raise ValueError(f"evento não registrado pela SEFAZ ({c_stat})")
-    nota = banco.nota_por_chave(chave)
+    nota = banco.nota_por_chave(chave, empresa.id)
     if not nota:
         raise ValueError("evento de uma NF-e que ainda não está no programa (importe a NF-e antes)")
     if nota["origem"] == "emitida" and _t(inf, "CNPJ") != so_digitos(empresa.cnpj):
@@ -218,36 +221,53 @@ def _importar_evento(banco: Banco, empresa: Empresa, evento, ret, xml: bytes, re
     return "evento"
 
 
-def _documentos(caminhos) -> list[tuple[str, bytes]]:
-    """(nome, bytes) de cada .xml: arquivos soltos, pastas (recursivo) e .zip."""
+# O que o zipfile levanta com arquivo estragado, com senha ou de compressão desconhecida.
+ERROS_ZIP = (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError)
+
+
+def _documentos(caminhos, problemas: list[str]) -> list[tuple[str, bytes]]:
+    """(nome, bytes) de cada .xml: arquivos soltos, pastas (recursivo) e .zip. O que não abre vai para `problemas`."""
     saida: list[tuple[str, bytes]] = []
     for c in map(Path, caminhos):
         if not c.exists():
             continue
         if c.is_dir():
-            saida += _documentos(sorted(p for p in c.rglob("*") if p.is_file()))
-        elif c.suffix.lower() == ".zip":
-            with zipfile.ZipFile(c) as z:
-                for nome in z.namelist():
-                    if nome.lower().endswith(".xml"):
-                        saida.append((f"{c.name}/{nome}", z.read(nome)))
-                    elif nome.lower().endswith(".zip"):
-                        saida += _documentos_zip_interno(f"{c.name}/{nome}", z.read(nome))
-        elif c.suffix.lower() == ".xml":
-            saida.append((c.name, c.read_bytes()))
+            saida += _documentos(sorted(p for p in c.rglob("*") if p.is_file()), problemas)
+        elif c.suffix.lower() in (".zip", ".xml"):
+            try:
+                dados = c.read_bytes()
+            except OSError as erro:
+                problemas.append(f"{c.name}: não consegui ler ({erro.strerror})")
+                continue
+            saida += [(c.name, dados)] if c.suffix.lower() == ".xml" else _documentos_zip(c.name, dados, problemas)
     return saida
 
 
-def _documentos_zip_interno(nome: str, dados: bytes) -> list[tuple[str, bytes]]:
-    with zipfile.ZipFile(io.BytesIO(dados)) as z:
-        return [(f"{nome}/{n}", z.read(n)) for n in z.namelist() if n.lower().endswith(".xml")]
+def _documentos_zip(nome: str, dados: bytes, problemas: list[str], interno: bool = False) -> list[tuple[str, bytes]]:
+    """XMLs de um .zip e dos .zip que estiverem dentro dele (um nível)."""
+    saida: list[tuple[str, bytes]] = []
+    try:
+        z = zipfile.ZipFile(io.BytesIO(dados))
+    except ERROS_ZIP:
+        problemas.append(f"{nome}: não é um .zip válido")
+        return saida
+    with z:
+        for n in z.namelist():
+            try:
+                if n.lower().endswith(".xml"):
+                    saida.append((f"{nome}/{n}", z.read(n)))
+                elif n.lower().endswith(".zip") and not interno:
+                    saida += _documentos_zip(f"{nome}/{n}", z.read(n), problemas, interno=True)
+            except ERROS_ZIP:
+                problemas.append(f"{nome}/{n}: não consegui extrair (arquivo estragado ou com senha)")
+    return saida
 
 
 def importar_arquivos(banco: Banco, empresa: Empresa, caminhos) -> Resumo:
     """Importa XMLs, pastas e .zip. As notas entram primeiro; cancelamentos e cartas depois."""
     resumo = Resumo()
-    docs = _documentos(caminhos)
-    if not docs:
+    docs = _documentos(caminhos, resumo.problemas)
+    if not docs and not resumo.problemas:
         resumo.problemas.append("nenhum arquivo .xml encontrado")
     eventos = []
     for nome, dados in docs:
@@ -256,7 +276,7 @@ def importar_arquivos(banco: Banco, empresa: Empresa, caminhos) -> Resumo:
             continue
         try:
             importar_xml(banco, empresa, dados, resumo)
-        except ValueError as erro:
+        except (ValueError, ArithmeticError) as erro:
             resumo.problemas.append(f"{nome}: {erro}")
     for nome, dados in eventos:
         try:
@@ -284,7 +304,7 @@ def registrar_chaves(banco: Banco, empresa: Empresa, sefaz, texto_chaves: str) -
         if chave[6:20] != so_digitos(empresa.cnpj) or chave[20:22] != "55":
             resumo.problemas.append(f"{chave}: não é NF-e modelo 55 desta empresa")
             continue
-        if banco.nota_por_chave(chave):
+        if banco.nota_por_chave(chave, empresa.id):
             resumo.ja_existiam += 1
             continue
         try:

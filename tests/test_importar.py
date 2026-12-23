@@ -41,7 +41,7 @@ def test_importa_nfe_proc_com_dados_para_duplicar(banco, empresa, certificado):
     xml, chave = nfe_proc(empresa, certificado, 25)
     r = importar.Resumo()
     assert importar.importar_xml(banco, empresa, xml, r) == "importada"
-    n = banco.nota_por_chave(chave)
+    n = banco.nota_por_chave(chave, empresa.id)
     assert (n["situacao"], n["n_nf"], n["serie"], n["ambiente"], n["v_nf"]) == ("autorizada", 25, "1", "homologacao", "119.80")
     assert (n["protocolo"], n["c_stat"], n["dest_uf"]) == ("342260000000001", "100", "PR")
     assert n["proc_xml"] and n["nfe_xml"] and r.ambiente == "homologacao"
@@ -83,8 +83,8 @@ def test_zip_pasta_e_cancelamento_no_mesmo_lote(banco, empresa, certificado, tmp
     (pasta / "leiame.txt").write_text("ignorado")
     r = importar.importar_arquivos(banco, empresa, [pasta])
     assert (r.importadas, r.eventos, r.problemas) == (2, 1, [])
-    assert banco.nota_por_chave(c1)["situacao"] == "cancelada"
-    assert banco.nota_por_chave(c2)["ambiente"] == "producao"
+    assert banco.nota_por_chave(c1, empresa.id)["situacao"] == "cancelada"
+    assert banco.nota_por_chave(c2, empresa.id)["ambiente"] == "producao"
     assert [e["tipo"] for e in banco.eventos(c1)] == ["110111"]
     vazio = importar.importar_arquivos(banco, empresa, [tmp_path / "nada.xml"])
     assert vazio.problemas == ["nenhum arquivo .xml encontrado"]
@@ -113,7 +113,7 @@ def test_consultar_chave_registra_sem_xml_e_o_xml_completa(banco, empresa, certi
     r = importar.registrar_chaves(banco, empresa, em.sefaz, texto)
     assert r.importadas == 1 and len(r.problemas) == 2      # a chave repetida conta uma vez
     assert any("chave inválida" in p for p in r.problemas) and any("217" in p for p in r.problemas)
-    n = banco.nota_por_chave(chave)
+    n = banco.nota_por_chave(chave, empresa.id)
     assert (n["situacao"], n["n_nf"], n["protocolo"]) == ("autorizada", 50, "342260000000001")
     assert not n["proc_xml"] and "sem XML" in n["dest_nome"]
     assert importar.registrar_chaves(banco, empresa, em.sefaz, chave).ja_existiam == 1
@@ -121,7 +121,7 @@ def test_consultar_chave_registra_sem_xml_e_o_xml_completa(banco, empresa, certi
     r2 = importar.importar_arquivos(banco, empresa, [])
     r3 = importar.Resumo()
     assert importar.importar_xml(banco, empresa, xml, r3) == "atualizada"
-    n = banco.nota_por_chave(chave)
+    n = banco.nota_por_chave(chave, empresa.id)
     assert n["proc_xml"] and n["dest_nome"].startswith("NF-E EMITIDA") and n["dados_json"]
     # chave de outra empresa
     outra = montar_chave("42", "2612", "99888777000100", "55", 1, 50, "1", "00000002")

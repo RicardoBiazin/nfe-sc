@@ -203,8 +203,8 @@ def _transporte(inf, dados: DadosNota):
 def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
                c_nf: str | None = None, agora: dt.datetime | None = None):
     """Devolve (elemento <NFe> sem assinatura, chave de acesso, cNF)."""
-    if empresa.crt not in ("1", "2", "4"):
-        raise ValueError("Esta versão emite só para Simples Nacional / MEI.")
+    if empresa.crt not in ("1", "4"):
+        raise ValueError("Esta versão emite só para Simples Nacional / MEI (CRT 1 ou 4).")
     homologacao = tp_amb == "2"
     agora = dados.data_emissao or agora or dt.datetime.now().astimezone()
     if agora.tzinfo is None:
@@ -236,7 +236,7 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     E(ide, "cDV", chave[-1])
     E(ide, "tpAmb", tp_amb)
     E(ide, "finNFe", dados.finalidade)
-    E(ide, "indFinal", "1")
+    E(ide, "indFinal", dados.ind_final)
     E(ide, "indPres", dados.ind_pres)
     if dados.ind_pres in ("2", "3", "4", "9"):
         E(ide, "indIntermed", "1" if dados.ind_intermed == "1" else "0")

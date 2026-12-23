@@ -92,6 +92,19 @@
           "endereco": "\u2705", "municipio": "", "uf": "", "volumes": 1, "especie": "\ud83d\udce6"},
         "info_complementar": "Pedido 555 \u2014 obrigado! \u2764\ufe0f", "info_fisco": "\u2705"
       }
+    },
+    {
+      "nome": "venda_revenda_contribuinte_pr_producao",
+      "tp_amb": "1", "n_nf": 28, "c_nf": "35791246", "agora": "2026-12-23T14:30:00-03:00",
+      "dados": {
+        "destinatario": {"documento": "11444777000161", "nome": "LOJA EXEMPLO LTDA (FICTICIO)", "ind_ie_dest": "1", "ie": "1234567890",
+          "logradouro": "AVENIDA DE TESTE", "numero": "300", "complemento": "", "bairro": "CENTRO", "c_mun": "4106902",
+          "municipio": "Curitiba", "uf": "PR", "cep": "80010000", "fone": "", "email": "loja@exemplo.com"},
+        "itens": [{"codigo": "CAM-001", "descricao": "Camiseta de malha de algodao", "ncm": "61091000", "cfop": "6102",
+          "quantidade": "10", "valor_unit": "39.90", "unidade": "UN", "origem": "0", "csosn": "102"}],
+        "pagamentos": [{"tipo": "15", "valor": "399.00"}],
+        "ind_final": "0"
+      }
     }
   ]
 }

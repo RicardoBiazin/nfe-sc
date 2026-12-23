@@ -1,7 +1,9 @@
 # NFe_SC
 
 App desktop (PySide6) para emitir NF-e modelo 55 (leiaute 4.00) em Santa Catarina, Simples/MEI, direto na
-SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios em testes e exemplos.
+SVRS. Venv em `.venv` (Python 3.14). Repo PÚBLICO (AGPL): só dados fictícios em testes e exemplos. **Nunca cole chave de
+acesso, CNPJ ou XML de nota real** (a chave contém o CNPJ); `test_correcoes_0_4_2.py` falha se achar uma chave de CNPJ que não
+esteja na lista dos fictícios.
 
 ## Comandos
 
@@ -27,7 +29,11 @@ SVRS. Python 3.13, venv em `.venv`. Repo PÚBLICO (AGPL): só dados fictícios e
 - O servidor da SVRS usa AC SERPRO SSLv1 (raiz ICP-Brasil v10): sem `recursos/cadeia_icp_brasil.pem` o TLS falha.
 - A SEFAZ rejeita (972) NF-e sem `infRespTec`; por padrão a empresa é a responsável técnica.
 - Em homologação o `xNome` do destinatário e o `xProd` do item 1 têm texto fixo.
-- Rejeição devolve o número (`devolver_numero`), por isso `notas` não tem UNIQUE em (série, nº).
+- Rejeição devolve o número (`devolver_numero`), por isso `notas` não tem UNIQUE em (série, nº). Exceções: 539 (ocupado) e
+  206 (inutilizado) ficam com o número; `reservar_numero` pula as faixas inutilizadas (102/563). Toda recusa passa por `_recusada`.
+- Evento com 573 (duplicado): a resposta anterior se perdeu. Consulte a chave; `_guardar_eventos` grava os `procEventoNFe`.
+- `notas` é UNIQUE por (empresa_id, chave) desde a 0.4.2; a migração refaz a tabela e deixa `nfe_sc_antes_da_0.4.2.db`.
+- CRT 2 não emite: exige CST (591).
 - Testes de assinatura em SOAP: ler `nfeDadosMsg` como documento próprio (a C14N inclui os namespaces do envelope).
 - Homologação valida IE x CNPJ (231): só autoriza com IE real do emitente.
 

@@ -283,3 +283,110 @@ def test_copiar_chave_da_nota(janela):
     n._copiar_chave()
     assert QApplication.clipboard().text() == chave
     assert "copiada" in n.status.text()
+
+
+# ---------------------------------------------------------------- 0.4.2
+
+OUTRO_CPF = "52998224725"         # fictício, com dígitos válidos
+
+
+@pytest.mark.parametrize("texto,valor", [("1.500", "1500"), ("1.234.567", "1234567"), ("1.500,00", "1500.00"),
+                                         ("1500", "1500"), ("10.50", "10.50"), ("0.500", "0.500"), ("R$ 2.000", "2000")])
+def test_ponto_de_milhar(texto, valor):
+    from nfe_sc.interface.comum import para_decimal
+    assert para_decimal(texto) == Decimal(valor)
+
+
+@pytest.mark.parametrize("texto", ["abc", "nan", "infinity", "1.2.3"])
+def test_valor_invalido(texto):
+    from nfe_sc.interface.comum import para_decimal
+    with pytest.raises(ValueError):
+        para_decimal(texto)
+
+
+def test_rateio_de_frete_nunca_fica_negativo():
+    from nfe_sc.interface.aba_emitir import ratear
+    from .helpers import camiseta
+    partes = [i.frete for i in ratear(Decimal("0.02"), [camiseta() for _ in range(4)], "frete")]
+    assert min(partes) >= 0 and sum(partes) == Decimal("0.02")
+    partes = [i.frete for i in ratear(Decimal("10"), [camiseta() for _ in range(3)], "frete")]
+    assert partes == [Decimal("3.33"), Decimal("3.33"), Decimal("3.34")]
+
+
+def test_trocar_o_documento_apaga_os_dados_do_cliente_anterior(janela):
+    a = janela.aba_emitir
+    preencher_venda(a)
+    a._doc_alterado(); assert a.nome.text()                      # digitar o CPF depois do nome não apaga nada
+    a.doc.setText("123"); a._doc_alterado(); assert a.nome.text()    # documento incompleto (corrigindo) também não
+    a.doc.setText(OUTRO_CPF); a._doc_alterado()
+    d = a.coletar().destinatario
+    assert (d.documento, d.nome, d.logradouro, d.numero, d.cep, d.email) == (OUTRO_CPF, "", "", "", "", "")
+    assert "trocado" in a.aviso_consulta.text()
+
+
+def test_consumidor_final_so_desmarca_para_contribuinte(janela):
+    a = janela.aba_emitir
+    preencher_venda(a)
+    assert not a.consumidor_final.isEnabled() and a.coletar().ind_final == "1"
+    a.ind_ie.setCurrentIndex(a.ind_ie.findData("1")); a.consumidor_final.setChecked(False)
+    dados = a.coletar(); assert dados.ind_final == "0"
+    a.limpar(); assert a.consumidor_final.isChecked()
+    a.carregar(dados); assert a.coletar().ind_final == "0"
+    a.ind_ie.setCurrentIndex(a.ind_ie.findData("9")); assert a.coletar().ind_final == "1"
+
+
+def test_tela_limpa_depois_de_autorizar_e_valor_pago_zero(janela):
+    a = janela.aba_emitir
+    s = SefazFalsa(); s.rota("NFeAutorizacao4", lambda i: envelope("NFeAutorizacao4", ret_envi(
+        "104", "Lote processado", prot_nfe(chave_do_envio(i)))))
+    janela.emissor()._sessao = s
+    preencher_venda(a)
+    a.pagto_valor.setText("0"); assert a.coletar().pagamentos[0].valor == 0      # zero digitado não vira o total
+    a.pagto_valor.clear(); a._emitir(); esperar()
+    assert a.ultimo_resultado.situacao == "autorizada", janela.avisos
+    assert a.itens == [] and a.nome.text() == "" and a.doc.text() == ""
+
+
+def test_limpar_depois_da_devolucao_volta_a_venda_normal(janela):
+    from nfe_sc.regras import dados_devolucao
+    from .helpers import venda_pf_pr
+    a = janela.aba_emitir
+    chave = "42261211222333000181550010000000251876543218"
+    a.carregar(dados_devolucao(venda_pf_pr(), chave, 25))
+    janela._trocar_empresa()                                     # reabrir a empresa não troca a natureza da devolução
+    assert a.natureza.text() == "Devolucao de venda" and a.pagto.currentData() == "90"
+    a.limpar()
+    assert a.natureza.text() == "Venda de mercadoria" and a.pagto.currentData() == "17"
+    assert a._devolucao == ("1", "1", [])
+
+
+def test_numeracao_segue_o_ambiente_escolhido(janela, monkeypatch):
+    from nfe_sc.interface.dialogo_empresa import DialogoEmpresa
+    e = janela._empresa_atual()
+    janela.banco.definir_proximo_numero(e.id, "homologacao", "1", 8)
+    janela.banco.definir_proximo_numero(e.id, "producao", "1", 4)
+    d = DialogoEmpresa(janela.banco, e, janela)
+    assert d.proximo.value() == 8
+    d.ambiente.setCurrentIndex(d.ambiente.findData("producao")); assert d.proximo.value() == 4
+    d.serie.setValue(2); assert d.proximo.value() == 1
+    d.serie.setValue(1); d.proximo.setValue(3)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: (
+        QMessageBox.StandardButton.No if "numeração" in a[2] else QMessageBox.StandardButton.Yes))
+    d._salvar()                                                  # recusou voltar a numeração: nada é gravado
+    assert janela._empresa_atual().ambiente == "homologacao"
+    assert janela.banco.proximo_numero(e.id, "producao", "1") == 4
+    d.proximo.setValue(4); d._salvar()
+    assert janela._empresa_atual().ambiente == "producao"
+    assert janela.banco.proximo_numero(e.id, "producao", "1") == 4
+    assert janela.banco.proximo_numero(e.id, "homologacao", "1") == 8
+
+
+def test_nova_empresa_com_cnpj_repetido_nao_zera_a_numeracao(janela, monkeypatch):
+    from nfe_sc.interface.dialogo_empresa import DialogoEmpresa
+    e = janela._empresa_atual()
+    janela.banco.definir_proximo_numero(e.id, "homologacao", "1", 8)
+    d = DialogoEmpresa(janela.banco, None, janela)
+    d.cnpj.setText(CNPJ); d.razao.setText("EMPRESA DE TESTE LTDA")
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
+    d._salvar()
+    assert janela.banco.proximo_numero(e.id, "homologacao", "1") == 8

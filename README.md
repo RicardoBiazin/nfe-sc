@@ -11,7 +11,7 @@ intermediário e sem mensalidade.
 |---|---|
 | **Documento** | NF-e modelo 55, leiaute 4.00 (XSD oficial), assinatura XMLDSig RSA-SHA1 |
 | **Onde envia** | SVRS (SEFAZ Virtual do RS), que autoriza a NF-e de Santa Catarina; SOAP 1.2 com o A1 |
-| **Regime** | Simples Nacional (CRT 1 e 2) e MEI (CRT 4). Regime normal não é emitido |
+| **Regime** | Simples Nacional (CRT 1) e MEI (CRT 4). Excesso de sublimite (CRT 2) e regime normal não são emitidos |
 | **Impostos** | ICMS por CSOSN (101, 102, 103, 300, 400, 500); PIS/COFINS "outras operações" zerados |
 | **Licença** | [AGPL-3.0](LICENSE) |
 
@@ -19,6 +19,7 @@ intermediário e sem mensalidade.
 
 - **Emitir** NF-e de venda: destinatário pessoa física ou jurídica, itens, frete, pagamento (Pix,
   cartão, boleto…), presença do comprador, intermediador (marketplace) e informações complementares.
+- Venda para consumidor final ou, se o cliente é contribuinte do ICMS, para revenda (desmarque *Consumidor final*).
 - CFOP sugerido pelo destino e pelo tipo (revenda 5102/6102/6108; produção própria 5101/6101/6107).
 - **Consultar CNPJ** (Receita) e **CEP** para preencher o destinatário; cadastro de clientes e produtos.
 - **Notas recebidas (compras)**: *Sincronizar recebidas* baixa da SEFAZ as NF-e em que a sua empresa é
@@ -28,7 +29,8 @@ intermediário e sem mensalidade.
   chave* (confirma a situação na SEFAZ). A SEFAZ não devolve o XML ao emitente, então não há "sincronizar".
 - **Notas**: situação, DANFE em PDF (layout da NT 2026.010), XML autorizado, **reconsultar**,
   **cancelar**, **carta de correção**, **duplicar** e **inutilizar** numeração.
-- Rejeição não consome número; nota sem resposta fica "indefinida" e o *Reconsultar* resolve
+- Rejeição não consome número (menos quando a SEFAZ diz que ele já está ocupado ou inutilizado) e a numeração pula as
+  faixas inutilizadas; nota sem resposta fica "indefinida" e o *Reconsultar* resolve
   (reenvia a mesma NF-e se a SEFAZ não a recebeu).
 - Quatro temas (claro, escuro, sunset, azul claro).
 - **Validar e salvar XML** (assina e confere no XSD sem enviar).
@@ -58,7 +60,7 @@ intermediário e sem mensalidade.
 
 ## Limites desta versão
 
-Sem regime normal (CST, DIFAL, FCP, IPI), sem NFC-e (cupom), sem contingência (se a SEFAZ estiver fora,
+Sem regime normal nem excesso de sublimite do Simples (CST, DIFAL, FCP, IPI), sem NFC-e (cupom), sem contingência (se a SEFAZ estiver fora,
 tente depois), sem complementar/ajuste (a devolução de venda a consumidor existe desde a 0.4.0: "Nota de devolução" na
 aba Notas), sem e-mail automático ao cliente, sem grupos
 específicos (exportação, combustíveis, medicamentos…). O grupo de IBS/CBS da reforma tributária não é

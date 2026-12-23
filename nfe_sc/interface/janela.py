@@ -121,6 +121,8 @@ class Janela(QMainWindow):
         d = DialogoEmpresa(self.banco, e, self)
         if d.exec():
             self._carregar_empresas(d.e.id)
+        else:
+            self._emissor = None         # o certificado pode ter mudado antes do Cancelar
 
     def emissor(self, silencioso: bool = False) -> Emissor | None:
         if self._emissor and self._emissor.empresa.id == self.empresas.currentData():

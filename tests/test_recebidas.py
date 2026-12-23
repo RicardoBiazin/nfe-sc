@@ -86,7 +86,7 @@ def test_sincroniza_resumos_completas_e_cancelamento(banco, emp_prod, certificad
     r = recebidas.sincronizar(banco, emp_prod, em.sefaz, agora=AGORA)
     assert (r.resumos, r.completas, r.eventos, r.ultimo_nsu) == (1, 1, 1, 4)
     assert len(r.problemas) == 1 and "NSU 4" in r.problemas[0]
-    n1, n2 = banco.nota_por_chave(c1), banco.nota_por_chave(c2)
+    n1, n2 = banco.nota_por_chave(c1, emp_prod.id), banco.nota_por_chave(c2, emp_prod.id)
     assert (n1["origem"], n1["situacao"], n1["dest_nome"], n1["dest_uf"], n1["v_nf"]) == (
         "recebida", "cancelada", "FORNECEDOR EXEMPLO LTDA", "SC", "500.00")
     assert not n1["proc_xml"] and n2["proc_xml"] and n2["origem"] == "recebida" and n2["dest_doc"] == "99888777000100"
@@ -161,7 +161,7 @@ def test_xml_de_compra_importado_vira_recebida(banco, empresa, certificado):
     chave, _, proc = nota_do_fornecedor(certificado, empresa, 11)
     r = importar.Resumo()
     assert importar.importar_xml(banco, empresa, proc, r) == "importada"
-    n = banco.nota_por_chave(chave)
+    n = banco.nota_por_chave(chave, empresa.id)
     assert (n["origem"], n["dest_nome"], n["dest_doc"], n["dados_json"]) == ("recebida", "FORNECEDOR EXEMPLO LTDA",
                                                                            "99888777000100", None)
     assert banco.notas(empresa.id, origem="recebida")[0]["tem_xml"] == 1

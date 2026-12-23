@@ -7,7 +7,8 @@ from .banco import Empresa
 from .chave import chave_valida, cnpj_valido, cpf_valido, so_digitos
 import copy
 
-from .modelos import CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, DadosNota, Destinatario, Pagamento, Transporte, q2
+from .modelos import (CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, PRESENCAS, DadosNota, Destinatario, Pagamento,
+                      Transporte, q2)
 from .tabelas import UF_POR_CODIGO
 
 UFS = set(UF_POR_CODIGO.values())
@@ -105,8 +106,11 @@ def validar_empresa(e: Empresa) -> list[str]:
         erros.append("Informe a razão social da empresa.")
     if not so_digitos(e.ie):
         erros.append("Informe a inscrição estadual (IE) da empresa: a NF-e é do ICMS e exige IE.")
-    if e.crt not in ("1", "2", "4"):
-        erros.append("Esta versão emite só para Simples Nacional / MEI (CRT 1, 2 ou 4).")
+    if e.crt == "2":
+        erros.append("Simples com excesso de sublimite (CRT 2) paga o ICMS pelo regime normal e exige CST: esta versão só "
+                     "emite com CSOSN, que a SEFAZ rejeita (591). Fale com o contador.")
+    elif e.crt not in ("1", "4"):
+        erros.append("Esta versão emite só para Simples Nacional / MEI (CRT 1 ou 4).")
     for campo, rotulo in (("logradouro", "logradouro"), ("numero", "número"), ("bairro", "bairro")):
         if not getattr(e, campo).strip():
             erros.append(f"Informe o {rotulo} do endereço da empresa.")
@@ -150,6 +154,10 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
         erros.append("Destinatário não contribuinte não informa inscrição estadual.")
     if len(doc) == 11 and dest.ind_ie_dest != "9":
         erros.append("Pessoa física é sempre não contribuinte (indicador de IE 9).")
+    if d.ind_final not in ("0", "1"):
+        erros.append("Consumidor final: 1 (sim) ou 0 (não).")
+    elif d.ind_final == "0" and dest.ind_ie_dest == "9":
+        erros.append("Não contribuinte do ICMS é sempre consumidor final (rejeição 696 da SEFAZ).")
 
     if not d.itens:
         erros.append("Inclua ao menos um item.")
@@ -202,8 +210,8 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
     total = d.totais()["vNF"]
     if d.itens and total <= 0:
         erros.append("O valor total da nota precisa ser maior que zero.")
-    if d.ind_pres not in ("1", "2", "3", "4", "5", "9"):
-        erros.append("Indicador de presença inválido.")
+    if d.ind_pres not in PRESENCAS:
+        erros.append("Indicador de presença inválido para NF-e: use 1, 2, 3, 5 ou 9 (o 4 é só da NFC-e; rejeição 794).")
     if d.ind_intermed == "1":
         if not cnpj_valido(d.intermediador_cnpj):
             erros.append("Intermediador: informe o CNPJ da plataforma (marketplace).")
@@ -220,6 +228,9 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
     if d.pagamentos and not any(p.tipo == "90" for p in d.pagamentos) and q2(pagos) < total:
         erros.append(f"O total dos pagamentos (R$ {pagos}) é menor que o da nota (R$ {total}).")
     t = d.transporte
+    if t.modalidade == "9" and (t.nome.strip() or so_digitos(t.documento) or t.volumes):
+        erros.append("Há transportadora ou volumes preenchidos, mas o frete está em '9 - Sem transporte' e eles não iriam "
+                     "na nota. Escolha quem paga o frete (0 ou 1) ou apague a transportadora.")
     if t.modalidade in ("3", "4") and so_digitos(t.documento):
         alvo, quem = (e.cnpj, "da própria empresa") if t.modalidade == "3" else (dest.documento, "do destinatário")
         if not _mesmo_contribuinte(t.documento, alvo):

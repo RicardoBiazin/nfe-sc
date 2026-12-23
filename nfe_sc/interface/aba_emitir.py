@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QG
 
 from .. import consultas
 from ..banco import Banco, Cliente, Empresa
-from ..chave import so_digitos
+from ..chave import cnpj_valido, cpf_valido, so_digitos
 from ..modelos import (IND_IE_DEST, MEIOS_PAGAMENTO, MODALIDADES_FRETE, PRESENCAS, DadosNota, Destinatario,
                        Item, Pagamento, Transporte, q2)
 from ..regras import destino
@@ -40,7 +40,8 @@ def ratear(valor: Decimal, itens: list[Item], campo: str) -> list[Item]:
         return itens
     saida, restante = [], q2(valor)
     for n, i in enumerate(itens):
-        parte = restante if n == len(itens) - 1 else q2(valor * i.valor_produto / total)
+        # min: arredondar para cima em muitos itens não pode deixar frete negativo no último
+        parte = restante if n == len(itens) - 1 else min(q2(valor * i.valor_produto / total), restante)
         saida.append(dataclasses.replace(i, **{campo: parte}))
         restante -= parte
     return saida
@@ -56,6 +57,7 @@ class AbaEmitir(QWidget):
         self.obter_empresa: Callable[[], Empresa | None] = lambda: None
         self.itens: list[Item] = []
         self._cep_consultado = ""
+        self._doc_dos_dados = ""         # CPF/CNPJ de quem são o nome e o endereço que estão na tela
         self.ultimo_resultado = None
 
         # ---------------- destinatário
@@ -70,6 +72,8 @@ class AbaEmitir(QWidget):
         self.ind_ie = _combo(list(IND_IE_DEST.items()), "9"); self.ind_ie.setCurrentIndex(self.ind_ie.findData("9"))
         self.ind_ie.currentIndexChanged.connect(self._atualizar_tipo)
         self.ie = QLineEdit()
+        self.consumidor_final = QCheckBox("Consumidor final (desmarque se o cliente compra para revender)")
+        self.consumidor_final.setChecked(True)
         self.cep = QLineEdit(); self.cep.setPlaceholderText("digite o CEP: o endereço vem sozinho")
         self.cep.editingFinished.connect(self._consultar_cep)
         self.logradouro = QLineEdit(); self.numero = QLineEdit(); self.complemento = QLineEdit()
@@ -86,6 +90,7 @@ class AbaEmitir(QWidget):
         f.addRow("CPF/CNPJ", l); f.addRow("", self.aviso_consulta)
         f.addRow("Nome / razão social", self.nome)
         f.addRow("Contribuinte de ICMS", self.ind_ie); f.addRow("Inscrição estadual", self.ie)
+        f.addRow("", self.consumidor_final)
         f.addRow("CEP", self.cep); f.addRow("Logradouro", self.logradouro)
         f.addRow("Número", self.numero); f.addRow("Complemento", self.complemento)
         f.addRow("Bairro", self.bairro)
@@ -163,6 +168,7 @@ class AbaEmitir(QWidget):
         rolagem = QScrollArea(); rolagem.setWidgetResizable(True); rolagem.setWidget(corpo)
         raiz = QVBoxLayout(self); raiz.addWidget(rolagem); raiz.addLayout(botoes)
         self._carregar_municipios("SC")
+        self._atualizar_tipo()
         self.atualizar_clientes()
 
     # ------------------------------------------------------------ destinatário
@@ -188,7 +194,7 @@ class AbaEmitir(QWidget):
             self._preencher_cliente(c)
 
     def _preencher_cliente(self, c: Cliente):
-        self.doc.setText(c.documento); self.nome.setText(c.nome)
+        self.doc.setText(c.documento); self.nome.setText(c.nome); self._doc_dos_dados = so_digitos(c.documento)
         self.ind_ie.setCurrentIndex(max(self.ind_ie.findData(c.ind_ie_dest), 0)); self.ie.setText(c.ie)
         self.cep.setText(c.cep); self._cep_consultado = so_digitos(c.cep)
         self.logradouro.setText(c.logradouro); self.numero.setText(c.numero)
@@ -201,9 +207,26 @@ class AbaEmitir(QWidget):
         self.ie.setEnabled(self.ind_ie.currentData() == "1")
         if not self.ie.isEnabled():
             self.ie.clear()
+        contribuinte = self.ind_ie.currentData() != "9"
+        self.consumidor_final.setEnabled(contribuinte)
+        if not contribuinte:                 # não contribuinte é sempre consumidor final
+            self.consumidor_final.setChecked(True)
+
+    def _limpar_pessoa(self):
+        for w in (self.nome, self.ie, self.cep, self.logradouro, self.numero, self.complemento, self.bairro, self.fone,
+                  self.email):
+            w.clear()
+        self._cep_consultado = ""
+        self.ind_ie.setCurrentIndex(self.ind_ie.findData("9"))
 
     def _doc_alterado(self):
         doc = so_digitos(self.doc.text())
+        if cpf_valido(doc) or cnpj_valido(doc):
+            # Outra pessoa: o nome e o endereço da anterior não podem ficar (a SEFAZ não confere CPF com nome).
+            if self._doc_dos_dados and doc != self._doc_dos_dados:
+                self._limpar_pessoa()
+                self.aviso_consulta.setText("CPF/CNPJ trocado: os dados do cliente anterior foram apagados.")
+            self._doc_dos_dados = doc
         c = self.banco.cliente(doc)
         if c and not self.nome.text().strip():
             self._preencher_cliente(c)
@@ -223,6 +246,9 @@ class AbaEmitir(QWidget):
                          lambda e: self.aviso_consulta.setText(str(e).splitlines()[0] if forcar else ""))
 
     def _preencher_cnpj(self, c):
+        if c.documento != so_digitos(self.doc.text()):       # trocaram o CNPJ enquanto a consulta ia e voltava
+            return
+        self._doc_dos_dados = c.documento
         self.nome.setText(c.nome); self.fone.setText(self.fone.text() or c.fone)
         self.email.setText(self.email.text() or c.email)
         e = c.endereco
@@ -336,10 +362,12 @@ class AbaEmitir(QWidget):
             intermediador_cnpj=so_digitos(self.interm_cnpj.text()), intermediador_id=self.interm_id.text().strip(),
             transporte=Transporte(modalidade=self.modalidade.currentData(), nome=self.transp_nome.text().strip(),
                                   documento=so_digitos(self.transp_doc.text())),
-            info_complementar=self.info.toPlainText().strip())
+            info_complementar=self.info.toPlainText().strip(),
+            ind_final="1" if self.consumidor_final.isChecked() else "0")
         total = dados.totais()["vNF"]
         tipo = self.pagto.currentData()
-        valor = Decimal(0) if tipo == "90" else (para_decimal(self.pagto_valor.text(), None) or total)
+        pago = para_decimal(self.pagto_valor.text(), None)
+        valor = Decimal(0) if tipo == "90" else (total if pago is None else pago)
         dados.pagamentos = [Pagamento(tipo=tipo, valor=valor, descricao=self.pagto_desc.text().strip())]
         dados.finalidade, dados.tipo_nf, refs = self._devolucao
         dados.referencias = list(refs)
@@ -362,6 +390,7 @@ class AbaEmitir(QWidget):
             documento=x.documento, nome=x.nome, ie=x.ie, ind_ie_dest=x.ind_ie_dest, logradouro=x.logradouro,
             numero=x.numero, complemento=x.complemento, bairro=x.bairro, c_mun=x.c_mun, municipio=x.municipio,
             uf=x.uf, cep=x.cep, fone=x.fone, email=x.email))
+        self.consumidor_final.setChecked(d.ind_final != "0")
         self.itens = [dataclasses.replace(i, frete=Decimal(0)) for i in d.itens]
         self._listar_itens()
         self.natureza.setText(d.natureza)
@@ -380,7 +409,7 @@ class AbaEmitir(QWidget):
         self._modo_devolucao(d)
 
     def preencher_padroes(self, empresa: Empresa | None):
-        if empresa:
+        if empresa and self._devolucao[0] != "4":            # a devolução tem a natureza dela
             self.natureza.setText(empresa.natureza_padrao)
 
     def limpar(self):
@@ -388,13 +417,14 @@ class AbaEmitir(QWidget):
                   self.complemento, self.bairro, self.fone, self.email, self.frete, self.pagto_valor,
                   self.pagto_desc, self.interm_cnpj, self.interm_id, self.transp_nome, self.transp_doc):
             w.clear()
-        self.info.clear(); self.itens = []; self._listar_itens(); self._cep_consultado = ""
+        self._modo_devolucao(DadosNota(destinatario=None, itens=[]))
+        self.info.clear(); self.itens = []; self._listar_itens(); self._cep_consultado = ""; self._doc_dos_dados = ""
+        self.pagto.setCurrentIndex(self.pagto.findData("17"))
         self.ind_ie.setCurrentIndex(self.ind_ie.findData("9")); self.uf.setCurrentText("SC")
         self._carregar_municipios("SC"); self.marketplace.setChecked(False)
         self.modalidade.setCurrentIndex(self.modalidade.findData("9"))
         self.presenca.setCurrentIndex(self.presenca.findData("2"))
         self.aviso_consulta.clear(); self.preencher_padroes(self.obter_empresa())
-        self._modo_devolucao(DadosNota(destinatario=None, itens=[]))
 
     # ------------------------------------------------------------ ações
     def _guardar_cliente(self, d: Destinatario):
@@ -448,6 +478,7 @@ class AbaEmitir(QWidget):
         self.ultimo_resultado = r
         if r.situacao == "autorizada":
             self._guardar_cliente(dados.destinatario)
+            self.limpar()                        # a próxima nota começa vazia (para repetir há "Duplicar nota")
             QMessageBox.information(self, "NF-e autorizada",
                                     f"NF-e nº {r.n_nf} autorizada.\n\nProtocolo: {r.protocolo}\n"
                                     f"Chave de acesso: {' '.join(r.chave[i:i + 4] for i in range(0, 44, 4))}\n\n"

@@ -1,6 +1,7 @@
 """Peças compartilhadas da interface: execução em segundo plano, mensagens e formatação."""
 from __future__ import annotations
 
+import re
 import traceback
 from decimal import Decimal, InvalidOperation
 
@@ -75,15 +76,21 @@ def mostrar_erro(pai: QWidget, erro: Exception, titulo: str = "Erro"):
 
 
 def para_decimal(texto: str, padrao: Decimal | None = Decimal(0)) -> Decimal | None:
+    """Número como se digita aqui: "1.500,00", "1500", "1.500" (mil e quinhentos) ou "10.50" (dez e cinquenta)."""
     t = (texto or "").strip().replace("R$", "").replace(" ", "")
     if not t:
         return padrao
     if "," in t:
         t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+", t):      # só pontos de milhar, sem centavos
+        t = t.replace(".", "")
     try:
-        return Decimal(t)
+        d = Decimal(t)
     except InvalidOperation:
-        raise ValueError(f"Valor inválido: {texto!r}") from None
+        d = None
+    if d is None or not d.is_finite():
+        raise ValueError(f"Valor inválido: {texto!r}")
+    return d
 
 
 def moeda(valor) -> str:

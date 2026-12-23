@@ -103,10 +103,11 @@ def remover_da_empresa(banco, empresa, cert_id: int):
     if not linha:
         return
     banco.remover_certificado(empresa.id, cert_id)
-    esquecer_senha(linha["chave_cofre"])
-    usado = any(r["arquivo"] == linha["arquivo"] for e in banco.empresas()
-                for r in banco.certificados(e.id))
-    if not usado:
+    # Matriz e filial podem usar o mesmo A1: a senha e o arquivo só saem quando ninguém mais usa.
+    restantes = [r for e in banco.empresas() for r in banco.certificados(e.id)]
+    if not any(r["chave_cofre"] == linha["chave_cofre"] for r in restantes):
+        esquecer_senha(linha["chave_cofre"])
+    if not any(r["arquivo"] == linha["arquivo"] for r in restantes):
         try:
             os.remove(linha["arquivo"])
         except OSError:

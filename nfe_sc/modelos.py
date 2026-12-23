@@ -25,10 +25,10 @@ MODALIDADES_FRETE = {
     "4": "4 - Transporte próprio do destinatário (o cliente busca com veículo dele)",
     "9": "9 - Sem transporte / sem frete",
 }
-# indPres
+# indPres (o 4, entrega a domicílio, é só da NFC-e: na NF-e a SEFAZ rejeita com 794)
 PRESENCAS = {
     "1": "Presencial", "2": "Pela internet", "3": "Teleatendimento",
-    "4": "NFC-e em entrega a domicílio", "5": "Presencial, fora do estabelecimento",
+    "5": "Presencial, fora do estabelecimento",
     "9": "Outros (não presencial)",
 }
 IND_IE_DEST = {"1": "Contribuinte do ICMS", "2": "Contribuinte isento de IE", "9": "Não contribuinte"}
@@ -133,6 +133,8 @@ class DadosNota:
     finalidade: str = "1"
     tipo_nf: str = "1"
     referencias: list[str] = field(default_factory=list)
+    # indFinal: 1 consumidor final (uso próprio), 0 revenda ou industrialização (só destinatário contribuinte).
+    ind_final: str = "1"
 
     def total_produtos(self) -> Decimal:
         return sum((i.valor_produto for i in self.itens), ZERO)
