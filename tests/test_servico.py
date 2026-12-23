@@ -135,6 +135,46 @@ def test_reconsulta_encontra_nota_autorizada(banco, empresa, certificado):
     assert r2.situacao == "autorizada" and banco.nota(r.nota_id)["proc_xml"]
 
 
+class _SessaoCaiNaConsulta(SefazFalsa):
+    """Autoriza normalmente; a consulta por chave não responde."""
+
+    def post(self, url, data=None, **kw):
+        if "NfeConsulta4" in url:
+            import requests
+            raise requests.ReadTimeout("demorou")
+        return super().post(url, data=data, **kw)
+
+
+def test_reconsulta_sem_resposta_nao_rebaixa_nota_autorizada(banco, empresa, certificado):
+    s = _SessaoCaiNaConsulta(); s.rota("NFeAutorizacao4", autoriza())
+    em = emissor(banco, empresa, certificado, s)
+    r = em.emitir(venda_pf_pr())
+    with pytest.raises(ErroSefaz, match="continua autorizada"):
+        em.reconsultar(r.nota_id)
+    nota = banco.nota(r.nota_id)
+    assert nota["situacao"] == "autorizada" and nota["protocolo"] == "342260000000001"
+    banco.atualizar_nota(r.nota_id, situacao="pendente")         # sem resposta definitiva: segue indefinida
+    assert em.reconsultar(r.nota_id).situacao == "indefinida"
+
+
+def test_nota_de_outro_ambiente_nao_vai_a_sefaz(banco, empresa, certificado):
+    """Nota de produção indefinida, empresa de volta à homologação: reconsultar lá devolveria o número."""
+    s = SefazFalsa(); s.rota("NFeAutorizacao4", autoriza())
+    em = emissor(banco, empresa, certificado, s)
+    r = em.emitir(venda_pf_pr())
+    banco.atualizar_nota(r.nota_id, ambiente="producao", situacao="indefinida")
+    enviadas = len(s.chamadas)
+    with pytest.raises(ValueError, match="nota é de produção e a empresa está em homologação"):
+        em.reconsultar(r.nota_id)
+    assert banco.nota(r.nota_id)["situacao"] == "indefinida"
+    banco.atualizar_nota(r.nota_id, situacao="autorizada")
+    with pytest.raises(ValueError, match="nota é de produção"):
+        em.cancelar(r.nota_id, "Cancelamento de teste: pedido desfeito pelo cliente")
+    with pytest.raises(ValueError, match="nota é de produção"):
+        em.carta_correcao(r.nota_id, "Corrigir o complemento do endereco para APTO 12")
+    assert len(s.chamadas) == enviadas
+
+
 def _ret_evento(c_stat, motivo, tipo, chave, prot="342260000000099"):
     return envelope("NFeRecepcaoEvento4", f'<retEnvEvento versao="1.00" xmlns="{NS_NFE}"><idLote>1</idLote><tpAmb>2</tpAmb><verAplic>x</verAplic><cOrgao>91</cOrgao><cStat>128</cStat><xMotivo>Lote de Evento Processado</xMotivo><retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>x</verAplic><cOrgao>42</cOrgao><cStat>{c_stat}</cStat><xMotivo>{motivo}</xMotivo><chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><xEvento>Evento</xEvento><nSeqEvento>1</nSeqEvento><dhRegEvento>2026-12-14T11:00:00-03:00</dhRegEvento><nProt>{prot}</nProt></infEvento></retEvento></retEnvEvento>')
 
@@ -155,8 +195,10 @@ def test_cancelar_e_carta_de_correcao(banco, empresa, certificado):
         em.cancelar(r.nota_id, "curto")
     c = em.carta_correcao(r.nota_id, "Corrigir o complemento do endereco do destinatario para APTO 12")
     assert c.c_stat == "135" and banco.nota(r.nota_id)["situacao"] == "autorizada"
-    c2 = em.cancelar(r.nota_id, "Cancelamento de teste: pedido desfeito pelo cliente")
+    c2 = em.cancelar(r.nota_id, "Cancelamento \u2013 \u201cteste\u201d: pedido desfeito \U0001f642 pelo cliente\u2026")
     assert (c2.situacao, c2.c_stat) == ("cancelada", "135")
+    # texto colado do Word ou do celular vai com os sinais que o leiaute aceita
+    assert enviados[-1].findtext(f".//{{{NS_NFE}}}xJust") == 'Cancelamento - "teste": pedido desfeito pelo cliente...'
     assert banco.nota(r.nota_id)["situacao"] == "cancelada"
     tipos = [e["tipo"] for e in banco.eventos(r.chave)]
     assert tipos == ["110110", "110111"]

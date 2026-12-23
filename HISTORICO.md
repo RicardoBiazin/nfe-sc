@@ -1,5 +1,18 @@
 # Histórico
 
+## 0.4.1 — 23/12/2026
+
+- **Texto colado do Word ou do celular não derruba mais a nota**: travessão, aspas curvas, reticências, marcadores e
+  emoji não existem no leiaute (só U+0020 a U+00FF) e a SEFAZ recusava. Agora viram o sinal comum ou saem, em todos os
+  campos de texto da nota e nas justificativas de cancelamento, carta de correção e inutilização. Texto que já cabia no
+  leiaute não muda. Campo opcional que fica vazio depois da limpeza não vai no XML; o corte no limite não deixa espaço
+  no fim.
+- **Consulta, cancelamento e carta de correção só no ambiente da nota**: consultar uma nota de produção com a empresa em
+  homologação dizia "não consta" e podia devolver um número já autorizado. Agora o programa explica e não envia nada.
+- **Consulta sem resposta não rebaixa a nota**: nota autorizada ou cancelada continua como está quando a SEFAZ não
+  responde; só a pendente segue indefinida.
+- Golden novo `venda_texto_fora_do_leiaute_producao` (mesmo resultado no HubB2C).
+
 ## 0.4.0 — 17/12/2026
 
 - **Nota de devolução** (aba Notas → *Nota de devolução*, só em nota autorizada): abre a emissão já preenchida com a

@@ -7,6 +7,7 @@ from lxml import etree
 
 from .chave import so_digitos
 from .config import COD_UF, NS_NFE, VERSAO_LEIAUTE
+from .xml_nfe import limpar_texto
 
 COND_USO_CCE = (
     "A Carta de Correcao e disciplinada pelo paragrafo 1o-A do art. 7o do Convenio S/N, de 15 de "
@@ -89,12 +90,12 @@ def evento(tp_amb: str, cnpj: str, chave: str, tipo: str, n_seq: int, descricao:
 
 def cancelamento(tp_amb, cnpj, chave, protocolo, justificativa, n_seq=1, agora=None):
     return evento(tp_amb, cnpj, chave, "110111", n_seq, "Cancelamento",
-                  {"nProt": protocolo, "xJust": " ".join(justificativa.split())}, agora=agora)
+                  {"nProt": protocolo, "xJust": limpar_texto(justificativa)}, agora=agora)
 
 
 def carta_correcao(tp_amb, cnpj, chave, correcao, n_seq=1, agora=None):
     return evento(tp_amb, cnpj, chave, "110110", n_seq, "Carta de Correcao",
-                  {"xCorrecao": " ".join(correcao.split()), "xCondUso": COND_USO_CCE},
+                  {"xCorrecao": limpar_texto(correcao), "xCondUso": COND_USO_CCE},
                   agora=agora)
 
 
@@ -127,7 +128,7 @@ def inutilizacao(tp_amb: str, cnpj: str, serie: int, n_ini: int, n_fin: int, jus
     _el(inf, "tpAmb", tp_amb); _el(inf, "xServ", "INUTILIZAR"); _el(inf, "cUF", COD_UF)
     _el(inf, "ano", ano2); _el(inf, "CNPJ", cnpj); _el(inf, "mod", "55")
     _el(inf, "serie", str(serie)); _el(inf, "nNFIni", str(n_ini)); _el(inf, "nNFFin", str(n_fin))
-    _el(inf, "xJust", " ".join(justificativa.split()))
+    _el(inf, "xJust", limpar_texto(justificativa))
     return r
 
 

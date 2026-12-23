@@ -233,3 +233,13 @@ def test_regras_da_devolucao(empresa):
     saida.itens[0].cfop = "6108"                                               # CFOP de saída numa entrada
     assert any("entrada interestadual: 2xxx" in e for e in validar_nota(empresa, saida))
     assert validar_nota(empresa, dev) == []
+
+
+def test_limpar_texto_so_mexe_no_que_o_leiaute_nao_aceita():
+    latin1 = "".join(chr(c) for c in range(0x21, 0x100) if c not in (0x85, 0xA0))        # sem os espaços
+    assert xml_nfe.limpar_texto(latin1) == latin1
+    assert xml_nfe.limpar_texto("  Rua\n das   Flores ") == "Rua das Flores"
+    assert xml_nfe.limpar_texto("Body \u2013 Algoda\u0303o \u201cM\u201d d\u2019\u00e1gua\u2026") == "Body - Algodão \"M\" d'água..."
+    assert xml_nfe.limpar_texto("K\u0151v\u00e1ry \U0001f642 2\u20444") == "Kováry 2/4"
+    assert xml_nfe.limpar_texto("\U0001f642") == "" and xml_nfe.limpar_texto(None) == ""
+    assert xml_nfe._texto("abc def", 4) == "abc"                                # sem o espaço que o corte deixaria

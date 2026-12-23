@@ -6,6 +6,8 @@ PIS/COFINS "outras operações" (CST 49) zerados e sem IPI. Regime normal (CRT 3
 from __future__ import annotations
 
 import datetime as dt
+import re
+import unicodedata
 from decimal import Decimal
 
 from lxml import etree
@@ -51,17 +53,42 @@ def unitario(v: Decimal) -> str:
     return f"{inteiro}.{frac}"
 
 
+# Sinais comuns em texto colado (Word, celular) que não existem no Latin-1 -> o equivalente aceito.
+_TROCAS = ((re.compile("[\u2010-\u2015\u2022\u2212]"), "-"), (re.compile("[\u201c-\u201f]|\u2032\u2032"), '"'),
+           (re.compile("[\u2018-\u201b\u2032]"), "'"), (re.compile("\u2044"), "/"), (re.compile("\ufeff"), ""))
+
+
+def limpar_texto(s: str) -> str:
+    """Deixa só o que o leiaute aceita (TString: U+0020 a U+00FF, sem espaço nas pontas) e sem espaço duplicado.
+
+    Travessão, aspas curvas e reticências viram os sinais comuns, a letra com acento de fora do Latin-1 perde o
+    acento (\u0151 -> o) e o resto (emoji) sai. Texto que já cabe no leiaute não muda.
+    """
+    t = unicodedata.normalize("NFC", s or "")
+    t = re.sub("[^\x00-\xff]", lambda m: unicodedata.normalize("NFKD", m.group()), t)
+    for padrao, troca in _TROCAS:
+        t = padrao.sub(troca, t)
+    t = re.sub("[^\x20-\xff]", "", " ".join(t.split()))
+    return " ".join(t.split())
+
+
 def _texto(s: str, limite: int) -> str:
-    """Remove quebras de linha/espaços duplicados (a SEFAZ rejeita) e corta no limite."""
-    return " ".join((s or "").split())[:limite]
+    """Texto limpo e cortado no limite (sem o espaço que o corte pode deixar no fim: a SEFAZ rejeita)."""
+    return limpar_texto(s)[:limite].strip()
+
+
+def _opcional(pai, nome: str, s: str, limite: int):
+    """Campo opcional: só entra se sobrar texto depois da limpeza (vazio é erro de schema)."""
+    t = _texto(s, limite)
+    if t:
+        E(pai, nome, t)
 
 
 def _endereco(pai, nome: str, logradouro, numero, complemento, bairro, c_mun, municipio, uf, cep, fone):
     e = E(pai, nome)
     E(e, "xLgr", _texto(logradouro, 60))
     E(e, "nro", _texto(numero, 60))
-    if complemento.strip():
-        E(e, "xCpl", _texto(complemento, 60))
+    _opcional(e, "xCpl", complemento, 60)
     E(e, "xBairro", _texto(bairro, 60))
     E(e, "cMun", c_mun)
     E(e, "xMun", _texto(municipio, 60))
@@ -149,7 +176,7 @@ def _transporte(inf, dados: DadosNota):
     t = dados.transporte
     transp = E(inf, "transp")
     E(transp, "modFrete", t.modalidade)
-    if t.modalidade != "9" and t.nome.strip():
+    if t.modalidade != "9" and _texto(t.nome, 60):
         tr = E(transp, "transporta")
         doc = so_digitos(t.documento)
         if len(doc) == 14:
@@ -159,17 +186,14 @@ def _transporte(inf, dados: DadosNota):
         E(tr, "xNome", _texto(t.nome, 60))
         if so_digitos(t.ie):
             E(tr, "IE", so_digitos(t.ie))
-        if t.endereco.strip():
-            E(tr, "xEnder", _texto(t.endereco, 60))
-        if t.municipio.strip():
-            E(tr, "xMun", _texto(t.municipio, 60))
+        _opcional(tr, "xEnder", t.endereco, 60)
+        _opcional(tr, "xMun", t.municipio, 60)
         if t.uf:
             E(tr, "UF", t.uf)
     if t.modalidade != "9" and t.volumes:
         vol = E(transp, "vol")
         E(vol, "qVol", str(t.volumes))
-        if t.especie.strip():
-            E(vol, "esp", _texto(t.especie, 60))
+        _opcional(vol, "esp", t.especie, 60)
         if t.peso_liquido:
             E(vol, "pesoL", f"{t.peso_liquido.quantize(Decimal('0.001'))}")
         if t.peso_bruto:
@@ -224,13 +248,11 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     emit = E(inf, "emit")
     E(emit, "CNPJ", so_digitos(empresa.cnpj))
     E(emit, "xNome", _texto(empresa.razao, 60))
-    if empresa.fantasia.strip():
-        E(emit, "xFant", _texto(empresa.fantasia, 60))
+    _opcional(emit, "xFant", empresa.fantasia, 60)
     _endereco(emit, "enderEmit", empresa.logradouro, empresa.numero, empresa.complemento,
               empresa.bairro, empresa.c_mun, empresa.municipio, empresa.uf, empresa.cep, empresa.fone)
     E(emit, "IE", so_digitos(empresa.ie))
-    if empresa.im.strip():
-        E(emit, "IM", _texto(empresa.im, 15))
+    _opcional(emit, "IM", empresa.im, 15)
     E(emit, "CRT", empresa.crt)
 
     d = E(inf, "dest")
@@ -242,8 +264,7 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     E(d, "indIEDest", dest.ind_ie_dest)
     if dest.ind_ie_dest == "1" and so_digitos(dest.ie):
         E(d, "IE", so_digitos(dest.ie))
-    if dest.email.strip():
-        E(d, "email", _texto(dest.email, 60))
+    _opcional(d, "email", dest.email, 60)
 
     for n, item in enumerate(dados.itens, 1):
         _item(inf, n, item, homologacao)
@@ -276,8 +297,7 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     if dados.info_complementar.strip():
         texto.append(dados.info_complementar.strip())
     adic = E(inf, "infAdic")
-    if dados.info_fisco.strip():
-        E(adic, "infAdFisco", _texto(dados.info_fisco, 2000))
+    _opcional(adic, "infAdFisco", dados.info_fisco, 2000)
     E(adic, "infCpl", _texto(" ".join(texto), 5000))
 
     r = responsavel_tecnico(empresa)         # a SEFAZ rejeita (972) NF-e sem responsável técnico

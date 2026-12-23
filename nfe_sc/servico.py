@@ -189,15 +189,30 @@ class Emissor:
         return Resultado(nota_id, "indefinida", nota["chave"], nota["n_nf"], mensagem=motivo)
 
     # ------------------------------------------------------------ consulta
+    def _conferir_ambiente(self, nota):
+        """A nota só existe na SEFAZ do ambiente em que foi emitida: no outro, a consulta diria 'não consta' (217), a
+        nota seria reenviada e rejeitada, e o número voltaria com a NF-e talvez autorizada."""
+        if nota["ambiente"] != self.empresa.ambiente:
+            nomes = {"producao": "produção", "homologacao": "homologação (testes)"}
+            da_nota = nomes.get(nota["ambiente"], nota["ambiente"])
+            raise ValueError(f"Esta nota é de {da_nota} e a empresa está em "
+                             f"{nomes.get(self.empresa.ambiente, self.empresa.ambiente)}. Nada foi enviado. Mude o "
+                             f"ambiente para {da_nota} em 'Configurar empresa' e tente de novo.")
+
     def reconsultar(self, nota_id: int) -> Resultado:
         """Resolve nota pendente/indefinida (ou confere qualquer uma) pela chave de acesso."""
         nota = self.banco.nota(nota_id)
         if not nota or not nota["chave"]:
             raise ValueError("Nota sem chave de acesso.")
+        self._conferir_ambiente(nota)
         try:
             ret = self.sefaz.consultar_chave(mensagens.consulta_chave(self.amb.tp_amb, nota["chave"]))
         except ErroSefaz as erro:
-            return self._indefinida(nota_id, str(erro))
+            if nota["situacao"] in ("pendente", "indefinida"):
+                return self._indefinida(nota_id, str(erro))
+            # Nota já resolvida (autorizada, cancelada...): a falha da consulta não muda o que se sabe dela.
+            raise ErroSefaz(f"A consulta falhou e a nota continua {nota['situacao']}. Tente de novo mais tarde. {erro}",
+                            erro.status, erro.corpo) from None
         c, motivo = texto(ret, "cStat"), texto(ret, "xMotivo")
         prot = filho(ret, "protNFe")
         if c in AUTORIZADA and prot is not None and nota["nfe_xml"]:
@@ -231,7 +246,8 @@ class Emissor:
         nota = self.banco.nota(nota_id)
         if not nota or nota["situacao"] != "autorizada" or not nota["protocolo"]:
             raise ValueError("Só dá para cancelar nota autorizada (com protocolo).")
-        justificativa = " ".join(justificativa.split())
+        self._conferir_ambiente(nota)
+        justificativa = xml_nfe.limpar_texto(justificativa)
         if not 15 <= len(justificativa) <= 255:
             raise ErroValidacao(["A justificativa do cancelamento precisa ter de 15 a 255 caracteres."])
         n_seq = self.banco.proximo_seq_evento(nota["chave"], "110111")
@@ -255,7 +271,8 @@ class Emissor:
         nota = self.banco.nota(nota_id)
         if not nota or nota["situacao"] != "autorizada":
             raise ValueError("Só dá para corrigir nota autorizada.")
-        correcao = " ".join(correcao.split())
+        self._conferir_ambiente(nota)
+        correcao = xml_nfe.limpar_texto(correcao)
         if not 15 <= len(correcao) <= 1000:
             raise ErroValidacao(["O texto da correção precisa ter de 15 a 1000 caracteres."])
         n_seq = self.banco.proximo_seq_evento(nota["chave"], "110110")
@@ -273,7 +290,7 @@ class Emissor:
     def inutilizar(self, n_ini: int, n_fin: int, justificativa: str) -> tuple[str, str]:
         """Inutiliza uma faixa de números da série da empresa. Devolve (cStat, motivo)."""
         e = self.empresa
-        justificativa = " ".join(justificativa.split())
+        justificativa = xml_nfe.limpar_texto(justificativa)
         if not 15 <= len(justificativa) <= 255:
             raise ErroValidacao(["A justificativa da inutilização precisa ter de 15 a 255 caracteres."])
         if not 1 <= n_ini <= n_fin <= 999_999_999:
