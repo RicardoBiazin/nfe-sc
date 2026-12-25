@@ -168,16 +168,16 @@ def test_valor_pago_maior_que_o_total_vira_troco(empresa, certificado):
 
 
 def test_frete_proprio_exige_transportador_igual_ao_destinatario_ou_remetente(empresa):
-    """Rejeição 848 real: 'próprio do destinatário' (4) com transportadora Jatlog."""
+    """Rejeição 848 real: 'próprio do destinatário' (4) com uma transportadora de verdade."""
     from nfe_sc.modelos import Transporte
-    jatlog = dict(nome="Jatlog", documento="04884082000135")
-    ruim = venda_pf_pr(transporte=Transporte(modalidade="4", **jatlog))
+    transp = dict(nome="Transportadora Exemplo", documento="12345678000195")
+    ruim = venda_pf_pr(transporte=Transporte(modalidade="4", **transp))
     erros = validar_nota(empresa, ruim)
     assert len(erros) == 1 and "só vale quando o transportador é do destinatário" in erros[0] and "CIF" in erros[0]
-    assert any("própria empresa" in e for e in validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade="3", **jatlog))))
+    assert any("própria empresa" in e for e in validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade="3", **transp))))
     # transportadora de verdade: frete por conta do remetente (0) ou do destinatário (1)
     for m in ("0", "1", "2"):
-        assert validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade=m, **jatlog))) == []
+        assert validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade=m, **transp))) == []
     # o próprio destinatário (mesmo CPF) buscando, ou matriz/filial (mesma base de CNPJ) do remetente
     assert validar_nota(empresa, venda_pf_pr(transporte=Transporte(modalidade="4", nome="Fulano", documento=CPF))) == []
     filial = CNPJ[:8] + "000272"
