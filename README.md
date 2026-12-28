@@ -26,7 +26,11 @@ intermediário e sem mensalidade.
   destinatária (resumo); *Ciência e baixar XML* registra a ciência da operação e traz o XML e o DANFE. A SEFAZ só
   deixa consultar de novo 1 hora depois de uma consulta sem novidades.
 - **Trazer notas emitidas em outro lugar**: *Importar XML/ZIP/pasta* (traz tudo, com DANFE) ou *Consultar
-  chave* (confirma a situação na SEFAZ). A SEFAZ não devolve o XML ao emitente, então não há "sincronizar".
+  chave* (confirma a situação na SEFAZ). A SEFAZ não devolve o XML ao emitente, então não há como sincronizar por ela.
+- **Sincronizar emitidas**: se o seu site de vendas também emite NF-e, o programa as busca nele, com XML, DANFE,
+  cancelamentos e cartas. O site precisa oferecer a rota `GET /api/nfe/exportar` (contrato no topo de
+  [`nfe_sc/site.py`](nfe_sc/site.py)); na primeira vez o programa pede o endereço e o código de acesso. Use uma
+  série diferente em cada emissor, para não repetir número.
 - **Notas**: situação, DANFE em PDF (layout da NT 2026.010), XML autorizado, **reconsultar**,
   **cancelar**, **carta de correção**, **duplicar** e **inutilizar** numeração.
 - Rejeição não consome número (menos quando a SEFAZ diz que ele já está ocupado ou inutilizado) e a numeração pula as

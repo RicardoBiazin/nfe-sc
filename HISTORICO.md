@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.5.0 — 28/12/2026
+
+- **Sincronizar emitidas** (aba *Notas*): traz as NF-e emitidas por um site de vendas próprio, da mesma empresa, com
+  XML, DANFE, cancelamentos e cartas de correção. A SEFAZ não devolve ao emitente o XML do que ele emitiu, então o
+  site precisa oferecer a rota `GET /api/nfe/exportar` (contrato em `nfe_sc/site.py`). Na primeira vez o programa pede o
+  endereço (só `https`) e o código de acesso, que fica no cofre do Windows; para trocar, menu *Site de vendas…*.
+  Sincronizar de novo não duplica nada.
+
 ## 0.4.2 — 23/12/2026
 
 Correções de uma revisão completa do programa. Nenhuma nota já emitida muda.

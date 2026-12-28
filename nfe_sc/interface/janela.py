@@ -75,6 +75,8 @@ class Janela(QMainWindow):
         menu_srv = self.menuBar().addMenu("SEFAZ")
         menu_srv.addAction("Status do serviço", self._status)
         menu_srv.addAction("Inutilizar numeração…", self._inutilizar)
+        site_acao = QAction("Site de vendas…", self); site_acao.triggered.connect(lambda: self.aba_notas.configurar_site())
+        self.menuBar().addAction(site_acao)
         sobre = QAction("Sobre", self); sobre.triggered.connect(self._sobre)
         self.menuBar().addAction(sobre)
         self._carregar_empresas()

@@ -5,11 +5,11 @@ from typing import Callable
 
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import importar, recebidas
+from .. import importar, recebidas, site
 from ..banco import Banco, Empresa
 from ..config import AMBIENTES, pasta_dados
 from ..modelos import DadosNota, dados_de_json
@@ -72,10 +72,13 @@ class AbaNotas(QWidget):
                         ("Cancelar NF-e", self._cancelar), ("Carta de correção", self._carta)):
             b = QPushButton(rot); b.clicked.connect(fn); linha.addWidget(b); self.botoes[rot] = b
         linha.addStretch(1)
-        # Notas de fora: recebidas (SEFAZ) e emitidas em outro lugar (portal, outro sistema, contador)
+        # Notas de fora: recebidas (SEFAZ) e emitidas em outro lugar (site de vendas, portal, outro sistema, contador)
         linha_trazer = QHBoxLayout()
         linha_trazer.addWidget(QLabel("Trazer notas:"))
         for rot, fn, dica in (
+                ("Sincronizar emitidas", self._sincronizar_emitidas,
+                 "Traz as NF-e emitidas pelo seu site de vendas, com XML, DANFE e cancelamentos. Na primeira vez "
+                 "pede o endereço do site e o código de acesso"),
                 ("Sincronizar recebidas", self._sincronizar_recebidas,
                  "Baixa da SEFAZ as NF-e em que a empresa é destinatária (compras). Vem o resumo; "
                  "para o XML e o DANFE dê a ciência da operação"),
@@ -134,7 +137,7 @@ class AbaNotas(QWidget):
             self.status.setText(
                 "Nenhuma nota neste ambiente. As notas que o programa emite aparecem aqui sozinhas. Para trazer as "
                 "recebidas (compras): 'Sincronizar recebidas'. Para trazer as emitidas em outro lugar: "
-                "'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
+                "'Sincronizar emitidas' (site de vendas), 'Importar XML/ZIP…' (com o DANFE) ou 'Consultar chave…'.")
 
     def _copiar_chave(self):
         """Copia a chave de acesso (44 dígitos, sem espaços) para a área de transferência."""
@@ -302,6 +305,46 @@ class AbaNotas(QWidget):
             return False
         return True
 
+    def configurar_site(self) -> bool:
+        """Endereço e código do site de vendas que exporta as NF-e emitidas. True se salvou."""
+        emp = self.obter_empresa()
+        if not emp:
+            QMessageBox.information(self, "Site de vendas", "Cadastre a empresa antes.")
+            return False
+        dialogo = DialogoSite(self, emp)
+        while dialogo.exec() == QDialog.DialogCode.Accepted:
+            try:
+                site.salvar_configuracao(emp, dialogo.endereco.text(), dialogo.codigo.text())
+                return True
+            except ValueError as e:
+                QMessageBox.warning(self, "Site de vendas", str(e))
+        return False
+
+    def _sincronizar_emitidas(self):
+        emp = self.obter_empresa()
+        if not emp or not (site.configuracao(emp) or self.configurar_site()):
+            return
+        url, codigo = site.configuracao(emp)
+        ambiente = self.ambiente.currentData()
+        for b in self.botoes.values():
+            b.setEnabled(False)
+
+        def volta(r):
+            for b in self.botoes.values():
+                b.setEnabled(True)
+            self._importou(r)
+
+        def falhou(e):
+            for b in self.botoes.values():
+                b.setEnabled(True)
+            self.recarregar()
+            if isinstance(e, site.ErroSite):
+                QMessageBox.warning(self, "Notas do site",
+                                    f"{e}\n\nPara corrigir: menu 'Site de vendas…'.")
+            else:
+                mostrar_erro(self, e, "Notas do site")
+        em_segundo_plano(lambda: site.sincronizar(self.banco, emp, url, codigo, ambiente), volta, falhou)
+
     def _sincronizar_recebidas(self):
         em = self.obter_emissor()
         if not em:
@@ -373,3 +416,25 @@ class AbaNotas(QWidget):
             QMessageBox.information(self, "Nota de devolução", "Esta já é uma nota de devolução.")
             return
         self.duplicar.emit(dados_devolucao(venda, n["chave"], n["n_nf"]))
+
+
+class DialogoSite(QDialog):
+    def __init__(self, pai: QWidget, empresa: Empresa):
+        super().__init__(pai)
+        self.setWindowTitle("Site de vendas")
+        self.endereco = QLineEdit(site.endereco(empresa))
+        self.endereco.setPlaceholderText("https://meusite.exemplo.com.br")
+        self.codigo = QLineEdit(); self.codigo.setEchoMode(QLineEdit.EchoMode.Password)
+        if site.configuracao(empresa):
+            self.codigo.setPlaceholderText("em branco mantém o atual")
+        explica = QLabel("Endereço do sistema que emite as NF-e do seu site e o código de acesso dele. "
+                         "O código fica no cofre do Windows.")
+        explica.setWordWrap(True)
+        form = QFormLayout(self)
+        form.addRow(explica)
+        form.addRow("Endereço", self.endereco)
+        form.addRow("Código de acesso", self.codigo)
+        botoes = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        botoes.accepted.connect(self.accept); botoes.rejected.connect(self.reject)
+        form.addRow(botoes)
+        self.setMinimumWidth(460)

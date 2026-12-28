@@ -390,3 +390,38 @@ def test_nova_empresa_com_cnpj_repetido_nao_zera_a_numeracao(janela, monkeypatch
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
     d._salvar()
     assert janela.banco.proximo_numero(e.id, "homologacao", "1") == 8
+
+
+def test_aba_notas_sincroniza_emitidas_do_site(janela, monkeypatch):
+    from nfe_sc import importar, site
+    aba = janela.aba_notas
+    pedidos = []
+
+    def falso(banco, empresa, url, codigo, ambiente, sessao=None):
+        pedidos.append((url, codigo, ambiente))
+        return importar.Resumo(importadas=1, ambiente=ambiente)
+    monkeypatch.setattr(site, "sincronizar", falso)
+    monkeypatch.setattr(site, "configuracao", lambda _e: ("https://loja.exemplo.com.br", "cod"))
+    aba.botoes["Sincronizar emitidas"].click()
+    esperar()
+    assert pedidos == [("https://loja.exemplo.com.br", "cod", aba.ambiente.currentData())]
+    assert aba.botoes["Sincronizar emitidas"].isEnabled()
+
+
+def test_aba_notas_pede_o_endereco_do_site_na_primeira_vez(janela, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    from nfe_sc import importar, site
+    from nfe_sc.interface import aba_notas
+    pedidos = []
+
+    def preencher(dialogo):
+        dialogo.endereco.setText("loja.exemplo.com.br")
+        dialogo.codigo.setText("codigo-de-teste")
+        return QDialog.DialogCode.Accepted
+    monkeypatch.setattr(aba_notas.DialogoSite, "exec", preencher)
+    monkeypatch.setattr(site, "sincronizar",
+                        lambda b, e, url, cod, amb, sessao=None: pedidos.append((url, cod)) or importar.Resumo())
+    janela.aba_notas._sincronizar_emitidas()
+    esperar()
+    assert pedidos == [("https://loja.exemplo.com.br", "codigo-de-teste")]
+    assert site.configuracao(janela._empresa_atual()) == pedidos[0]
