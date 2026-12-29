@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import requests
 
 from . import VERSAO
-from .chave import so_digitos
+from .chave import limpar_doc, so_digitos
 
 TEMPO = 12
 CABECALHO = {"User-Agent": f"NFe_SC/{VERSAO} (+https://github.com/RicardoBiazin/nfe-sc)",
@@ -192,7 +192,7 @@ def _acentuar(cad: Cadastro, sessao=None):
 
 
 def cnpj_valido(cnpj: str) -> bool:
-    cnpj = so_digitos(cnpj)
+    cnpj = limpar_doc(cnpj)
     if len(cnpj) != 14 or cnpj == cnpj[0] * 14:
         return False
     for tam in (12, 13):
@@ -204,7 +204,7 @@ def cnpj_valido(cnpj: str) -> bool:
 
 
 def consultar_cnpj(cnpj: str, sessao=None) -> Cadastro:
-    cnpj = so_digitos(cnpj)
+    cnpj = limpar_doc(cnpj)
     if not cnpj_valido(cnpj):
         raise ErroConsulta("CNPJ inválido (confira os dígitos).")
     falhas = []

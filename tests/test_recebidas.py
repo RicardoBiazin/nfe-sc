@@ -17,7 +17,7 @@ from .conftest import CNPJ
 from .helpers import SefazFalsa, envelope, prot_nfe
 
 AGORA = dt.datetime(2026, 12, 14, 10, 30, 0, tzinfo=dt.timezone(dt.timedelta(hours=-3)))
-FORNECEDOR = Empresa(cnpj="99888777000100", razao="FORNECEDOR EXEMPLO LTDA", ie="255111222", crt="1",
+FORNECEDOR = Empresa(cnpj="99888777000100", razao="FORNECEDOR EXEMPLO LTDA", ie="255111223", crt="1",
                      logradouro="RUA DO FORNECEDOR", numero="10", bairro="CENTRO", c_mun="4205407",
                      municipio="Florianopolis", uf="SC", cep="88010000", fone="4833334444",
                      email="f@exemplo.com", serie="1", id=99)
@@ -39,7 +39,7 @@ def nota_do_fornecedor(certificado, empresa, n_nf):
 
 def res_nfe(chave, emitente="99888777000100", situacao="1", valor="500.00"):
     return (f'<resNFe versao="1.01" xmlns="{NS_NFE}"><chNFe>{chave}</chNFe><CNPJ>{emitente}</CNPJ>'
-            f'<xNome>FORNECEDOR EXEMPLO LTDA</xNome><IE>255111222</IE><dhEmi>2026-12-14T10:30:00-03:00</dhEmi>'
+            f'<xNome>FORNECEDOR EXEMPLO LTDA</xNome><IE>255111223</IE><dhEmi>2026-12-14T10:30:00-03:00</dhEmi>'
             f'<tpNF>1</tpNF><vNF>{valor}</vNF><digVal>ZGlnZXN0b2RldGVzdGU=</digVal>'
             f'<dhRecbto>2026-12-14T10:30:05-03:00</dhRecbto><nProt>342260000000001</nProt>'
             f'<cSitNFe>{situacao}</cSitNFe></resNFe>').encode()

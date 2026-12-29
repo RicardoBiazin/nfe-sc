@@ -50,11 +50,12 @@ def envelope(servico: str, interno: str) -> str:
 
 
 def prot_nfe(chave: str, c_stat: str = "100", motivo: str = "Autorizado o uso da NF-e",
-             protocolo: str = "342260000000001") -> str:
+             protocolo: str = "342260000000001", dig_val: str = "") -> str:
+    dig = f"<digVal>{dig_val}</digVal>" if dig_val else ""      # o digVal é o da NF-e enviada; só quem testa isso informa
     return (f'<protNFe versao="4.00" xmlns="{NS_NFE}"><infProt><tpAmb>2</tpAmb>'
             f'<verAplic>SVRS202401251654</verAplic><chNFe>{chave}</chNFe>'
             f'<dhRecbto>2026-12-14T10:30:05-03:00</dhRecbto><nProt>{protocolo}</nProt>'
-            f'<digVal>ZGlnZXN0b2RldGVzdGU=</digVal><cStat>{c_stat}</cStat><xMotivo>{motivo}</xMotivo>'
+            f'{dig}<cStat>{c_stat}</cStat><xMotivo>{motivo}</xMotivo>'
             f'</infProt></protNFe>')
 
 

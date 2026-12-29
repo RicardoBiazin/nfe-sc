@@ -20,7 +20,7 @@ from lxml import etree
 
 from . import mensagens
 from .banco import Banco, Empresa
-from .chave import chave_valida, so_digitos
+from .chave import chave_valida, limpar_doc
 from .config import NS_NFE
 from .modelos import (DadosNota, Destinatario, Item, Pagamento, Transporte, dados_para_json)
 from .sefaz import ErroSefaz, filho, texto
@@ -149,7 +149,7 @@ def _importar_nfe_proc(banco: Banco, empresa: Empresa, proc, resumo: Resumo) -> 
         raise ValueError("NF-e incompleta (sem infNFe ou ide)")
     if _t(ide, "mod") != "55":
         raise ValueError(f"modelo {_t(ide, 'mod')} (só NF-e modelo 55)")
-    meu = so_digitos(empresa.cnpj)
+    meu = limpar_doc(empresa.cnpj)
     cnpj_emit, cnpj_dest = _t(inf, "emit/CNPJ"), _t(inf, "dest/CNPJ")
     if cnpj_emit == meu:
         origem = "emitida"
@@ -210,7 +210,7 @@ def _importar_evento(banco: Banco, empresa: Empresa, evento, ret, xml: bytes, re
     nota = banco.nota_por_chave(chave, empresa.id)
     if not nota:
         raise ValueError("evento de uma NF-e que ainda não está no programa (importe a NF-e antes)")
-    if nota["origem"] == "emitida" and _t(inf, "CNPJ") != so_digitos(empresa.cnpj):
+    if nota["origem"] == "emitida" and _t(inf, "CNPJ") != limpar_doc(empresa.cnpj):
         raise ValueError("evento de outro CNPJ")
     n_seq = int(_t(inf, "nSeqEvento") or 1)
     descr = _t(inf, "detEvento/xJust") or _t(inf, "detEvento/xCorrecao") or _t(inf, "detEvento/descEvento")
@@ -294,14 +294,16 @@ def registrar_chaves(banco: Banco, empresa: Empresa, sefaz, texto_chaves: str) -
     tp_amb = "1" if empresa.ambiente == "producao" else "2"
     chaves = []
     for pedaco in texto_chaves.replace(",", "\n").replace(";", "\n").splitlines():
-        c = so_digitos(pedaco)
-        if c and c not in chaves:
+        c = limpar_doc(pedaco)
+        if len(c) > 44 and c.startswith("NFE"):          # colado com o prefixo do Id do XML
+            c = c[3:]
+        if any(ch.isdigit() for ch in c) and c not in chaves:
             chaves.append(c)
     for chave in chaves:
         if not chave_valida(chave):
-            resumo.problemas.append(f"{chave}: chave inválida (confira os 44 dígitos)")
+            resumo.problemas.append(f"{chave}: chave inválida (confira as 44 posições)")
             continue
-        if chave[6:20] != so_digitos(empresa.cnpj) or chave[20:22] != "55":
+        if chave[6:20] != limpar_doc(empresa.cnpj) or chave[20:22] != "55":
             resumo.problemas.append(f"{chave}: não é NF-e modelo 55 desta empresa")
             continue
         if banco.nota_por_chave(chave, empresa.id):

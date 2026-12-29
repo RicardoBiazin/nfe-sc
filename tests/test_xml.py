@@ -99,7 +99,7 @@ def test_marketplace_csosn101_pagamentos_e_frete(empresa, certificado):
 
 def test_destinatario_pj_contribuinte_e_venda_interna(empresa, certificado):
     dest = destinatario_pf(documento="11444777000161", nome="CLIENTE LTDA", ind_ie_dest="1",
-                           ie="255111222", c_mun="4205407", municipio="Florianopolis", uf="SC")
+                           ie="255111223", c_mun="4205407", municipio="Florianopolis", uf="SC")
     dados = venda_pf_pr(destinatario=dest, itens=[camiseta(cfop="5102")])
     assert validar_nota(empresa, dados) == []
     nfe, *_ = xml_nfe.montar_nfe(empresa, dados, 3, "2", agora=AGORA)
@@ -108,7 +108,7 @@ def test_destinatario_pj_contribuinte_e_venda_interna(empresa, certificado):
     inf = nfe.find("n:infNFe", N)
     assert inf.findtext("n:ide/n:idDest", namespaces=N) == "1"
     assert inf.findtext("n:dest/n:CNPJ", namespaces=N) == "11444777000161"
-    assert inf.findtext("n:dest/n:IE", namespaces=N) == "255111222"
+    assert inf.findtext("n:dest/n:IE", namespaces=N) == "255111223"
 
 
 def test_cfop_sugerido():

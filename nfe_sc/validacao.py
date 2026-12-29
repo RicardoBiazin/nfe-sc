@@ -1,6 +1,7 @@
 """Validação dos XMLs contra os XSD oficiais do leiaute 4.00 (pacote de schemas da NF-e)."""
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 
 from lxml import etree
@@ -36,8 +37,22 @@ def _schema(pasta: str, arquivo: str) -> etree.XMLSchema:
     return etree.XMLSchema(etree.parse(str(pasta_schemas() / pasta / arquivo)))
 
 
+def _sem_letras_no_documento(raiz: etree._Element) -> etree._Element:
+    """Os XSD oficiais de evento e de distribuição ainda só aceitam dígitos no CNPJ e na chave. Valida uma cópia com as
+    letras do CNPJ alfanumérico trocadas por zero; o XML enviado não muda."""
+    copia = etree.fromstring(etree.tostring(raiz))
+    for el in copia.iter(f"{{{NS_NFE}}}*"):
+        if etree.QName(el).localname in ("CNPJ", "chNFe") and el.text:
+            el.text = re.sub("[A-Z]", "0", el.text)
+        if el.get("Id", "").startswith("ID"):
+            el.set("Id", "ID" + re.sub("[A-Z]", "0", el.get("Id")[2:]))
+    return copia
+
+
 def _validar(raiz: etree._Element, pasta: str, arquivo: str):
     s = _schema(pasta, arquivo)
+    if pasta != "nfe" or arquivo.startswith("inutNFe"):   # o leiaute da própria NF-e já aceita as letras; o resto não
+        raiz = _sem_letras_no_documento(raiz)
     if not s.validate(raiz):
         raise ErroSchema([f"linha {e.line}: {e.message}" for e in s.error_log][:12])
 

@@ -40,6 +40,17 @@ CSOSN = {
 }
 
 
+# cAtivSN (NT 2026.005): atividade do Simples Nacional de cada item.
+ATIVIDADES_SN = {
+    "01": "01 - Revenda ou venda de mercadoria própria (Anexo I)",
+    "02": "02 - Outros bens materiais, sem ICMS (Anexo I)",
+    "03": "03 - Indústria incentivada na Zona Franca de Manaus (Anexo II)",
+    "04": "04 - Idem, sem ICMS (Anexo II)",
+    "90": "90 - Operação não tributável",
+    "": "Não enviar",
+}
+
+
 def q2(v: Decimal) -> Decimal:
     return v.quantize(CENT, ROUND_HALF_UP)
 
@@ -86,9 +97,13 @@ class Item:
         return q2(self.quantidade * self.valor_unit)
 
     @property
+    def valor_total(self) -> Decimal:
+        """O que o item soma na nota: produto, menos desconto, mais frete, seguro e outras despesas."""
+        return q2(self.valor_produto - self.desconto + self.frete + self.seguro + self.outras)
+
+    @property
     def valor_credito_sn(self) -> Decimal:
-        base = self.valor_produto - self.desconto + self.frete + self.seguro + self.outras
-        return q2(base * self.p_cred_sn / 100)
+        return q2(self.valor_total * self.p_cred_sn / 100)
 
 
 @dataclass

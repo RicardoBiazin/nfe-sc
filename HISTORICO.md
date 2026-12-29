@@ -1,5 +1,20 @@
 # Histórico
 
+## 0.6.0 — 29/12/2026
+
+- **CNPJ alfanumérico**: emissão, chave de acesso, eventos, inutilização, importação, certificado e DANFE aceitam as
+  letras (IN RFB 2.229/2024). Antes elas eram apagadas. Os XSD oficiais de evento e inutilização ainda só aceitam
+  dígitos: a conferência troca as letras por zeros numa cópia, e o XML enviado vai com as letras.
+- **Inscrição estadual conferida** pelo dígito verificador da UF antes de enviar (rejeição 209 no emitente, 210 no
+  destinatário). `nfe_sc/ie.py` é tradução do `ie.rs` do [rustnf](https://github.com/Admnwk/rustnf) (MPL-2.0).
+- **Protocolo conferido**: se o `digVal` da SEFAZ não é o do XML assinado, o programa não monta o `nfeProc` e a nota
+  fica indefinida, com a explicação.
+- **Simples Nacional (NT 2026.005)**: cada item leva `cAtivSN` (padrão 01, revenda; o MEI não envia; há a opção "Não
+  enviar"). Aba nova *IBS e CBS* no cadastro da empresa: com as duas alíquotas preenchidas, as notas emitidas a partir
+  de 01/01/2027 levam `IBSCBS`/`gTribSN`, `vItem`, `IBSCBSTot` e `vNFTot`. Devolução de venda anterior a 2027 não leva o
+  grupo. **As alíquotas dependem da faixa da empresa: pergunte ao contador.** Nenhuma nota com esses campos foi enviada
+  à SEFAZ: confira primeiro em homologação.
+
 ## 0.5.0 — 28/12/2026
 
 - **Sincronizar emitidas** (aba *Notas*): traz as NF-e emitidas por um site de vendas próprio, da mesma empresa, com

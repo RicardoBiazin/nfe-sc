@@ -65,7 +65,10 @@ CREATE TABLE IF NOT EXISTS empresas (
     resp_cnpj TEXT NOT NULL DEFAULT '',
     resp_contato TEXT NOT NULL DEFAULT '',
     resp_email TEXT NOT NULL DEFAULT '',
-    resp_fone TEXT NOT NULL DEFAULT ''
+    resp_fone TEXT NOT NULL DEFAULT '',
+    c_ativ_sn TEXT NOT NULL DEFAULT '01',
+    p_ibs_sn TEXT NOT NULL DEFAULT '',
+    p_cbs_sn TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS certificados (
     id INTEGER PRIMARY KEY,
@@ -183,6 +186,11 @@ class Empresa:
     resp_contato: str = ""
     resp_email: str = ""
     resp_fone: str = ""
+    # NT 2026.005 (só CRT 1): atividade no Simples (vazio = não enviar) e alíquotas efetivas de IBS e CBS dentro do
+    # Simples, que o contador informa (vazias = a nota não leva o grupo do IBS/CBS).
+    c_ativ_sn: str = "01"
+    p_ibs_sn: str = ""
+    p_cbs_sn: str = ""
     id: int | None = None
 
 
@@ -287,9 +295,10 @@ class Banco:
     def _migrar(self):
         """Bancos criados em versões anteriores ganham as colunas novas."""
         existentes = {r[1] for r in self.con.execute("PRAGMA table_info(empresas)")}
-        for coluna in ("resp_cnpj", "resp_contato", "resp_email", "resp_fone"):
+        for coluna, padrao in (("resp_cnpj", ""), ("resp_contato", ""), ("resp_email", ""), ("resp_fone", ""),
+                               ("c_ativ_sn", "01"), ("p_ibs_sn", ""), ("p_cbs_sn", "")):
             if coluna not in existentes:
-                self.con.execute(f"ALTER TABLE empresas ADD COLUMN {coluna} TEXT NOT NULL DEFAULT ''")
+                self.con.execute(f"ALTER TABLE empresas ADD COLUMN {coluna} TEXT NOT NULL DEFAULT '{padrao}'")
         notas = {r[1] for r in self.con.execute("PRAGMA table_info(notas)")}
         if "dados_json" not in notas:
             self.con.execute("ALTER TABLE notas ADD COLUMN dados_json TEXT")

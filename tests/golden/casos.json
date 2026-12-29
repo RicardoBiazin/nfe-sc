@@ -1,7 +1,7 @@
 {
   "_aviso": "Casos de referência COMPARTILHADOS com o HubB2C (src/lib/nfe/golden/). Dados fictícios. Mudou regra fiscal ou o XML aqui? Regenere (python -m tests.golden.gerar) e copie esta pasta para o Hub (e vice-versa).",
   "empresa": {
-    "cnpj": "11222333000181", "razao": "EMPRESA DE TESTE LTDA", "fantasia": "TESTE", "ie": "255000000", "im": "",
+    "cnpj": "11222333000181", "razao": "EMPRESA DE TESTE LTDA", "fantasia": "TESTE", "ie": "255000006", "im": "",
     "crt": "1", "logradouro": "RUA DOS EXEMPLOS", "numero": "100", "complemento": "", "bairro": "CENTRO",
     "c_mun": "4205407", "municipio": "Florianopolis", "uf": "SC", "cep": "88010000", "fone": "4833334444",
     "email": "teste@exemplo.com", "serie": "1", "natureza_padrao": "Venda de mercadoria",
@@ -24,7 +24,7 @@
       "nome": "venda_pj_sc_producao_frete_troco",
       "tp_amb": "1", "n_nf": 3, "c_nf": "00012345", "agora": "2026-12-14T09:05:07-03:00",
       "dados": {
-        "destinatario": {"documento": "11444777000161", "nome": "JOSÉ & FILHOS LTDA", "ind_ie_dest": "1", "ie": "255111222",
+        "destinatario": {"documento": "11444777000161", "nome": "JOSÉ & FILHOS LTDA", "ind_ie_dest": "1", "ie": "255111223",
           "logradouro": "RUA DAS FLORES", "numero": "S/N", "complemento": "Sala 2", "bairro": "CENTRO", "c_mun": "4205407",
           "municipio": "Florianopolis", "uf": "SC", "cep": "88010000", "fone": "(48) 3333-4444", "email": ""},
         "itens": [
@@ -104,6 +104,218 @@
           "quantidade": "10", "valor_unit": "39.90", "unidade": "UN", "origem": "0", "csosn": "102"}],
         "pagamentos": [{"tipo": "15", "valor": "399.00"}],
         "ind_final": "0"
+      }
+    },
+    {
+      "nome": "simples_2027_ibs_cbs_producao",
+      "tp_amb": "1",
+      "n_nf": 40,
+      "c_nf": "24681357",
+      "agora": "2027-03-10T10:00:00-03:00",
+      "empresa": {
+        "p_ibs_sn": "0.5000",
+        "p_cbs_sn": "1.2000"
+      },
+      "dados": {
+        "destinatario": {
+          "documento": "12345678909",
+          "nome": "FULANO DE TAL (FICTICIO)",
+          "ind_ie_dest": "9",
+          "ie": "",
+          "logradouro": "AVENIDA DE TESTE",
+          "numero": "200",
+          "complemento": "",
+          "bairro": "CENTRO",
+          "c_mun": "4106902",
+          "municipio": "Curitiba",
+          "uf": "PR",
+          "cep": "80010000",
+          "fone": "",
+          "email": ""
+        },
+        "itens": [
+          {
+            "codigo": "CAM-001",
+            "descricao": "Camiseta de malha de algodao",
+            "ncm": "61091000",
+            "cfop": "6108",
+            "quantidade": "3",
+            "valor_unit": "59.90",
+            "unidade": "UN",
+            "origem": "0",
+            "csosn": "102",
+            "desconto": "7.35",
+            "frete": "12.10"
+          },
+          {
+            "codigo": "CAM-002",
+            "descricao": "Camiseta de malha de algodao",
+            "ncm": "61091000",
+            "cfop": "6108",
+            "quantidade": "1",
+            "valor_unit": "33.33",
+            "unidade": "UN",
+            "origem": "0",
+            "csosn": "102",
+            "outras": "1.01",
+            "seguro": "0.99"
+          }
+        ],
+        "pagamentos": [
+          {
+            "tipo": "17",
+            "valor": "219.78"
+          }
+        ]
+      }
+    },
+    {
+      "nome": "devolucao_2027_de_venda_2026_sem_grupo",
+      "tp_amb": "1",
+      "n_nf": 41,
+      "c_nf": "13572468",
+      "agora": "2027-01-05T09:00:00-03:00",
+      "empresa": {
+        "p_ibs_sn": "0.5000",
+        "p_cbs_sn": "1.2000"
+      },
+      "dados": {
+        "destinatario": {
+          "documento": "12345678909",
+          "nome": "FULANO DE TAL (FICTICIO)",
+          "ind_ie_dest": "9",
+          "ie": "",
+          "logradouro": "AVENIDA DE TESTE",
+          "numero": "200",
+          "complemento": "",
+          "bairro": "CENTRO",
+          "c_mun": "4106902",
+          "municipio": "Curitiba",
+          "uf": "PR",
+          "cep": "80010000",
+          "fone": "",
+          "email": ""
+        },
+        "itens": [
+          {
+            "codigo": "CAM-001",
+            "descricao": "Camiseta de malha de algodao",
+            "ncm": "61091000",
+            "cfop": "2202",
+            "quantidade": "2",
+            "valor_unit": "59.90",
+            "unidade": "UN",
+            "origem": "0",
+            "csosn": "102"
+          }
+        ],
+        "pagamentos": [
+          {
+            "tipo": "90",
+            "valor": "0"
+          }
+        ],
+        "finalidade": "4",
+        "tipo_nf": "0",
+        "referencias": [
+          "42261211222333000181550010000000251876543218"
+        ]
+      }
+    },
+    {
+      "nome": "cnpj_alfanumerico_emitente_e_destinatario",
+      "tp_amb": "1",
+      "n_nf": 42,
+      "c_nf": "11223344",
+      "agora": "2026-12-29T11:00:00-03:00",
+      "empresa": {
+        "cnpj": "12ABC34501DE35"
+      },
+      "dados": {
+        "destinatario": {
+          "documento": "AB12CD34000184",
+          "nome": "LOJA ALFA LTDA (FICTICIO)",
+          "ind_ie_dest": "9",
+          "ie": "",
+          "logradouro": "AVENIDA DE TESTE",
+          "numero": "200",
+          "complemento": "",
+          "bairro": "CENTRO",
+          "c_mun": "4106902",
+          "municipio": "Curitiba",
+          "uf": "PR",
+          "cep": "80010000",
+          "fone": "",
+          "email": ""
+        },
+        "itens": [
+          {
+            "codigo": "CAM-001",
+            "descricao": "Camiseta de malha de algodao",
+            "ncm": "61091000",
+            "cfop": "6108",
+            "quantidade": "1",
+            "valor_unit": "59.90",
+            "unidade": "UN",
+            "origem": "0",
+            "csosn": "102"
+          }
+        ],
+        "pagamentos": [
+          {
+            "tipo": "17",
+            "valor": "59.90"
+          }
+        ]
+      }
+    },
+    {
+      "nome": "mei_sem_atividade_do_simples",
+      "tp_amb": "2",
+      "n_nf": 43,
+      "c_nf": "55667788",
+      "agora": "2027-02-01T11:00:00-03:00",
+      "empresa": {
+        "crt": "4",
+        "p_ibs_sn": "0.5000",
+        "p_cbs_sn": "1.2000"
+      },
+      "dados": {
+        "destinatario": {
+          "documento": "12345678909",
+          "nome": "FULANO DE TAL (FICTICIO)",
+          "ind_ie_dest": "9",
+          "ie": "",
+          "logradouro": "AVENIDA DE TESTE",
+          "numero": "200",
+          "complemento": "",
+          "bairro": "CENTRO",
+          "c_mun": "4106902",
+          "municipio": "Curitiba",
+          "uf": "PR",
+          "cep": "80010000",
+          "fone": "",
+          "email": ""
+        },
+        "itens": [
+          {
+            "codigo": "CAM-001",
+            "descricao": "Camiseta de malha de algodao",
+            "ncm": "61091000",
+            "cfop": "6108",
+            "quantidade": "1",
+            "valor_unit": "59.90",
+            "unidade": "UN",
+            "origem": "0",
+            "csosn": "102"
+          }
+        ],
+        "pagamentos": [
+          {
+            "tipo": "17",
+            "valor": "59.90"
+          }
+        ]
       }
     }
   ]

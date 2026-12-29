@@ -18,10 +18,10 @@ def emissor(banco, empresa, certificado, sefaz):
     return Emissor(banco, empresa, certificado, sessao=sefaz, esperar=lambda _s: None)
 
 
-def autoriza(c_stat="100", motivo="Autorizado o uso da NF-e", lote="104", loteMotivo="Lote processado"):
+def autoriza(c_stat="100", motivo="Autorizado o uso da NF-e", lote="104", loteMotivo="Lote processado", dig_val=""):
     def f(interno):
         chave = chave_do_envio(interno)
-        return envelope("NFeAutorizacao4", ret_envi(lote, loteMotivo, prot_nfe(chave, c_stat, motivo)))
+        return envelope("NFeAutorizacao4", ret_envi(lote, loteMotivo, prot_nfe(chave, c_stat, motivo, dig_val=dig_val)))
     return f
 
 
@@ -232,7 +232,7 @@ def test_validacoes_antes_de_enviar(banco, empresa, certificado):
         em.emitir(venda_pf_pr(itens=[camiseta(ncm="123")]))
     assert s.chamadas == [] and banco.proximo_numero(empresa.id, "homologacao", "1") == 1
     outra = banco.salvar_empresa(type(empresa)(
-        cnpj="99888777000100", razao="OUTRA", ie="255000000", logradouro="RUA", numero="1",
+        cnpj="99888777000100", razao="OUTRA", ie="255000006", logradouro="RUA", numero="1",
         bairro="B", c_mun="4205407", municipio="X", cep="88010000", fone="4833334444",
         email="outra@exemplo.com"))
     with pytest.raises(ErroValidacao, match="certificado é do CNPJ"):

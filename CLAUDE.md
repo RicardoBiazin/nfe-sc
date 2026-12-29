@@ -25,6 +25,7 @@ esteja na lista dos fictícios.
 - `recebidas.py` Distribuição DF-e (NSU, regra de 1 h, 656) e ciência 210210; hosts do Ambiente Nacional em
   `config.py` (`www1`/`hom1.nfe.fazenda.gov.br`; o `www.nfe…` é só o portal e falha no TLS)
 - `danfe.py` BrazilFiscalReport; `schemas/` XSD oficiais (não editar à mão)
+- `ie.py` dígito verificador da IE por UF (MPL-2.0, tradução do rustnf: manter o cabeçalho)
 
 ## Armadilhas já resolvidas
 
@@ -38,6 +39,12 @@ esteja na lista dos fictícios.
 - CRT 2 não emite: exige CST (591).
 - Testes de assinatura em SOAP: ler `nfeDadosMsg` como documento próprio (a C14N inclui os namespaces do envelope).
 - Homologação valida IE x CNPJ (231): só autoriza com IE real do emitente.
+- Documento e chave podem ter letras (CNPJ alfanumérico): usar `limpar_doc`, nunca `so_digitos`. Letra vale ASCII - 48
+  no dígito verificador. Os XSD de evento e inutilização ainda só aceitam dígitos (`validacao._sem_letras_no_documento`).
+- Fixtures usam IE com dígito verificador certo (SC `255000006`): IE inventada é recusada antes de enviar.
+- `prot_nfe` dos testes só leva `digVal` se pedido: digVal diferente do XML deixa a nota indefinida.
+- Simples (NT 2026.005): `gTribSN` só com as duas alíquotas, CRT 1 e emissão a partir de 2027; MEI não informa
+  `cAtivSN` nem `IBSCBS`. Caso dourado pode trocar campos da empresa com a chave `empresa`.
 
 ## Espelho com o HubB2C (regra do dono, 14/12/2026)
 

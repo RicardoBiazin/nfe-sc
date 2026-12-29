@@ -12,7 +12,7 @@ from lxml import etree
 from . import assinatura, mensagens, regras, validacao, xml_nfe
 from .banco import Banco, Empresa
 from .certificado import Certificado
-from .chave import so_digitos
+from .chave import limpar_doc
 from .config import ambiente as obter_ambiente
 from .modelos import DadosNota, dados_para_json
 from .sefaz import ClienteSefaz, ErroSefaz, filho, sessao_mtls, texto
@@ -62,6 +62,16 @@ class Resultado:
     mensagem: str = ""
 
 
+def _protocolo_cobre(prot, nfe) -> bool:
+    """O protocolo é DESTA NF-e? O chNFe é a chave dela e o digVal é o mesmo DigestValue da assinatura. O que um dos
+    lados não traz não tem como comparar."""
+    chave = texto(prot, "chNFe")
+    if chave and chave != (nfe.find("{*}infNFe").get("Id") or "")[3:]:
+        return False
+    da_sefaz, da_nota = texto(prot, "digVal"), texto(nfe, "DigestValue")
+    return not da_sefaz or not da_nota or da_sefaz == da_nota
+
+
 def _msg(c_stat: str, motivo: str) -> str:
     dica = DICAS.get(c_stat, "")
     return f"{c_stat} - {motivo}" + (f" ({dica})" if dica else "")
@@ -99,7 +109,7 @@ class Emissor:
         if erros:
             raise ErroValidacao(erros)
         cnpj_cert = self.cert.cnpj
-        if cnpj_cert and cnpj_cert[:8] != so_digitos(self.empresa.cnpj)[:8]:
+        if cnpj_cert and cnpj_cert[:8] != limpar_doc(self.empresa.cnpj)[:8]:
             raise ErroValidacao([f"O certificado é do CNPJ {cnpj_cert}, que não é da empresa "
                                  f"{self.empresa.cnpj}."])
 
@@ -126,7 +136,7 @@ class Emissor:
             nfe, chave = self.preparar(dados, n)
             nota_id = self.banco.inserir_nota(
                 empresa_id=e.id, ambiente=e.ambiente, serie=e.serie, n_nf=n, chave=chave,
-                situacao="pendente", dest_doc=so_digitos(d.documento), dest_nome=d.nome, dest_uf=d.uf,
+                situacao="pendente", dest_doc=limpar_doc(d.documento), dest_nome=d.nome, dest_uf=d.uf,
                 v_nf=str(dados.totais()["vNF"]), dh_emissao=nfe.findtext(".//{*}dhEmi"),
                 nfe_xml=etree.tostring(nfe), dados_json=dados_para_json(dados))
         except Exception:           # nada foi enviado: o número volta
@@ -167,6 +177,8 @@ class Emissor:
             return self._indefinida(nota_id, "A SEFAZ respondeu sem protocolo. Use 'Reconsultar'.")
         c, motivo = texto(prot, "cStat"), texto(prot, "xMotivo")
         if c in AUTORIZADA:
+            if not _protocolo_cobre(prot, nfe):
+                return self._outro_conteudo(nota_id, c)
             proc = xml_nfe.nfe_proc(nfe, prot)
             nota = self.banco.nota(nota_id)
             self.banco.atualizar_nota(
@@ -181,6 +193,16 @@ class Emissor:
             return Resultado(nota_id, "denegada", nota["chave"], nota["n_nf"], c_stat=c,
                              mensagem=_msg(c, motivo))
         return self._recusada(nota_id, c, motivo)
+
+    def _outro_conteudo(self, nota_id: int, c_stat: str) -> Resultado:
+        """A SEFAZ autorizou esta chave, mas não o XML guardado aqui: ele não vale como nota."""
+        msg = ("A SEFAZ tem esta chave autorizada com conteúdo diferente do que está neste programa (o digVal do "
+               "protocolo não confere). O XML daqui não vale como nota: pegue o XML autorizado no sistema que a emitiu "
+               "e importe.")
+        nota = self.banco.nota(nota_id)
+        if nota["situacao"] in ("pendente", "indefinida"):
+            self.banco.atualizar_nota(nota_id, situacao="indefinida", mensagem=msg)
+        return Resultado(nota_id, "indefinida", nota["chave"], nota["n_nf"], c_stat=c_stat, mensagem=msg)
 
     def _recusada(self, nota_id: int, c: str, motivo: str) -> Resultado:
         """Resposta que não autoriza, no lote ou no protocolo: decide se a nota é rejeitada e se o número volta."""

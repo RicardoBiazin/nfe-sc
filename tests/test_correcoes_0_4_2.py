@@ -180,7 +180,7 @@ def test_ciencia_ja_registrada_so_baixa_o_xml(banco, empresa, certificado):
 # ---------------------------------------------------------------- regras fiscais
 
 def revenda(**kw):
-    return venda_pf_pr(**{**dict(destinatario=destinatario_pf(documento=CNPJ_CLIENTE, ind_ie_dest="1", ie="123456789"),
+    return venda_pf_pr(**{**dict(destinatario=destinatario_pf(documento=CNPJ_CLIENTE, ind_ie_dest="1", ie="1234567850"),
                                  itens=[camiseta(cfop="6102")], ind_final="0"), **kw})
 
 
@@ -310,7 +310,7 @@ def test_certificado_de_matriz_e_filial_guarda_a_senha(banco, empresa, tmp_path,
 # ---------------------------------------------------------------- repositório público
 
 # CNPJs fictícios dos testes e o exemplo do Manual de Orientação do Contribuinte.
-CNPJS_DE_EXEMPLO = {CNPJ, CNPJ_CLIENTE, "99888777000100"}
+CNPJS_DE_EXEMPLO = {CNPJ, CNPJ_CLIENTE, "99888777000100", "12ABC34501DE35"}      # o último é o da Receita
 RAIZ = Path(__file__).resolve().parent.parent
 
 
@@ -319,6 +319,6 @@ def test_nao_ha_chave_de_acesso_real_no_repositorio():
     arquivos = [p for pasta in ("nfe_sc", "tests") for p in (RAIZ / pasta).rglob("*")
                 if p.suffix in (".py", ".json", ".xml", ".txt")] + list(RAIZ.glob("*.md"))
     reais = [f"{p.relative_to(RAIZ)} (posição {m.start()})" for p in arquivos
-             for m in re.finditer(r"(?<!\d)\d{44}(?!\d)", p.read_text(encoding="utf-8"))
+             for m in re.finditer(r"(?<![0-9A-Z])[0-9]{6}[0-9A-Z]{12}[0-9]{26}(?![0-9A-Z])", p.read_text(encoding="utf-8"))
              if chave_valida(m.group()) and m.group()[6:20] not in CNPJS_DE_EXEMPLO]
     assert not reais

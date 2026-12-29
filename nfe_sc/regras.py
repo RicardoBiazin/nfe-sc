@@ -4,11 +4,13 @@ from __future__ import annotations
 from decimal import Decimal
 
 from .banco import Empresa
-from .chave import chave_valida, cnpj_valido, cpf_valido, so_digitos
+from .chave import chave_valida, cnpj_valido, cpf_valido, limpar_doc, so_digitos
 import copy
+import re
 
-from .modelos import (CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, PRESENCAS, DadosNota, Destinatario, Pagamento,
-                      Transporte, q2)
+from .ie import ie_valida
+from .modelos import (ATIVIDADES_SN, CSOSN, MEIOS_PAGAMENTO, MODALIDADES_FRETE, PRESENCAS, DadosNota, Destinatario,
+                      Pagamento, Transporte, q2)
 from .tabelas import UF_POR_CODIGO
 
 UFS = set(UF_POR_CODIGO.values())
@@ -16,7 +18,7 @@ UFS = set(UF_POR_CODIGO.values())
 
 def _mesmo_contribuinte(a: str, b: str) -> bool:
     """Mesmo CPF, ou CNPJs com a mesma base (8 primeiros dígitos), como a SEFAZ confere."""
-    a, b = so_digitos(a), so_digitos(b)
+    a, b = limpar_doc(a), limpar_doc(b)
     if len(a) == 14 and len(b) == 14:
         return a[:8] == b[:8]
     return len(a) == 11 and a == b
@@ -70,7 +72,7 @@ def dados_devolucao(venda: DadosNota, chave_venda: str, numero_venda: int | None
         i.cfop = cfop_devolucao(i.cfop) or i.cfop
     d.finalidade = "4"
     d.tipo_nf = "0"
-    d.referencias = [so_digitos(chave_venda)]
+    d.referencias = [limpar_doc(chave_venda)]
     d.natureza = "Devolucao de venda"
     d.pagamentos = [Pagamento(tipo="90", valor=Decimal(0))]
     d.transporte = Transporte()
@@ -79,17 +81,40 @@ def dados_devolucao(venda: DadosNota, chave_venda: str, numero_venda: int | None
     d.intermediador_id = ""
     d.info_fisco = ""
     ref = f"NF-e n. {numero_venda}, " if numero_venda else "NF-e "
-    d.info_complementar = f"Devolucao referente a {ref}chave {so_digitos(chave_venda)}."
+    d.info_complementar = f"Devolucao referente a {ref}chave {limpar_doc(chave_venda)}."
     d.data_emissao = None
     return d
 
 
 def responsavel_tecnico(e: Empresa) -> dict[str, str]:
     """infRespTec: quem fez o software. Sem cadastro próprio, a empresa responde por ele."""
-    return {"cnpj": so_digitos(e.resp_cnpj) or so_digitos(e.cnpj),
+    return {"cnpj": limpar_doc(e.resp_cnpj) or limpar_doc(e.cnpj),
             "contato": (e.resp_contato or e.razao).strip(),
             "email": (e.resp_email or e.email).strip(),
             "fone": so_digitos(e.resp_fone) or so_digitos(e.fone)}
+
+
+def _aliquota(texto: str) -> Decimal | None:
+    """Percentual de 0 a 100 com até 4 casas, as do leiaute (o mesmo formato que o HubB2C aceita)."""
+    limpo = texto.strip()
+    if not re.fullmatch(r"[0-9]{1,3}([.,][0-9]{1,4})?", limpo):
+        return None
+    v = Decimal(limpo.replace(",", "."))
+    return v if v <= 100 else None
+
+
+def validar_simples(e: Empresa) -> list[str]:
+    """NT 2026.005: atividade e alíquotas de IBS/CBS do Simples."""
+    erros = []
+    if e.c_ativ_sn not in ATIVIDADES_SN:
+        erros.append("Atividade no Simples (cAtivSN) desconhecida.")
+    ibs, cbs = e.p_ibs_sn.strip(), e.p_cbs_sn.strip()
+    if ibs or cbs:
+        if not (ibs and cbs):
+            erros.append("Informe as duas alíquotas do Simples (IBS e CBS) ou deixe as duas em branco.")
+        elif _aliquota(ibs) is None or _aliquota(cbs) is None:
+            erros.append("Alíquotas do Simples (IBS e CBS): use um percentual de 0 a 100.")
+    return erros
 
 
 def validar_empresa(e: Empresa) -> list[str]:
@@ -106,6 +131,9 @@ def validar_empresa(e: Empresa) -> list[str]:
         erros.append("Informe a razão social da empresa.")
     if not so_digitos(e.ie):
         erros.append("Informe a inscrição estadual (IE) da empresa: a NF-e é do ICMS e exige IE.")
+    elif not ie_valida(e.ie, "SC"):
+        erros.append("Inscrição estadual da empresa não confere com a regra de SC (rejeição 209 da SEFAZ).")
+    erros += validar_simples(e)
     if e.crt == "2":
         erros.append("Simples com excesso de sublimite (CRT 2) paga o ICMS pelo regime normal e exige CST: esta versão só "
                      "emite com CSOSN, que a SEFAZ rejeita (591). Fale com o contador.")
@@ -126,7 +154,7 @@ def validar_empresa(e: Empresa) -> list[str]:
 def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
     erros = validar_empresa(e)
     dest = d.destinatario
-    doc = so_digitos(dest.documento)
+    doc = limpar_doc(dest.documento)
     if len(doc) == 11:
         if not cpf_valido(doc):
             erros.append("CPF do destinatário inválido.")
@@ -150,6 +178,8 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
             erros.append(f"Informe o {rotulo} do destinatário.")
     if dest.ind_ie_dest == "1" and not so_digitos(dest.ie):
         erros.append("Destinatário contribuinte do ICMS precisa da inscrição estadual.")
+    elif dest.ind_ie_dest == "1" and dest.uf in UFS and not ie_valida(dest.ie, dest.uf):
+        erros.append(f"Inscrição estadual do destinatário não confere com a regra de {dest.uf} (rejeição 210 da SEFAZ).")
     if dest.ind_ie_dest == "9" and so_digitos(dest.ie):
         erros.append("Destinatário não contribuinte não informa inscrição estadual.")
     if len(doc) == 11 and dest.ind_ie_dest != "9":
@@ -199,7 +229,7 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
     if d.tipo_nf not in ("0", "1"):
         erros.append("Tipo da nota: 0 (entrada) ou 1 (saída).")
     for ref in d.referencias:
-        if not chave_valida(so_digitos(ref)):
+        if not chave_valida(ref):
             erros.append(f"Chave referenciada inválida: {ref} (44 dígitos, com o dígito verificador certo).")
     if d.finalidade == "4":
         if not d.referencias:
@@ -228,10 +258,10 @@ def validar_nota(e: Empresa, d: DadosNota) -> list[str]:
     if d.pagamentos and not any(p.tipo == "90" for p in d.pagamentos) and q2(pagos) < total:
         erros.append(f"O total dos pagamentos (R$ {pagos}) é menor que o da nota (R$ {total}).")
     t = d.transporte
-    if t.modalidade == "9" and (t.nome.strip() or so_digitos(t.documento) or t.volumes):
+    if t.modalidade == "9" and (t.nome.strip() or limpar_doc(t.documento) or t.volumes):
         erros.append("Há transportadora ou volumes preenchidos, mas o frete está em '9 - Sem transporte' e eles não iriam "
                      "na nota. Escolha quem paga o frete (0 ou 1) ou apague a transportadora.")
-    if t.modalidade in ("3", "4") and so_digitos(t.documento):
+    if t.modalidade in ("3", "4") and limpar_doc(t.documento):
         alvo, quem = (e.cnpj, "da própria empresa") if t.modalidade == "3" else (dest.documento, "do destinatário")
         if not _mesmo_contribuinte(t.documento, alvo):
             erros.append(

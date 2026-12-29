@@ -77,10 +77,10 @@ def gerar_caso(empresa: Empresa, caso: dict, cert) -> dict[str, bytes]:
 
 def gerar_tudo() -> dict[str, bytes]:
     base = carregar()
-    empresa = Empresa(**base["empresa"])
     cert = _certificado_falso()
     saida: dict[str, bytes] = {}
     for caso in base["casos"]:
+        empresa = Empresa(**{**base["empresa"], **caso.get("empresa", {})})     # um caso pode mudar o cadastro
         saida.update(gerar_caso(empresa, caso, cert))
     return saida
 

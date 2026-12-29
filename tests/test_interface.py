@@ -49,7 +49,7 @@ def janela(app, tmp_path, pfx_bytes, monkeypatch):
     pfx = tmp_path / "c.pfx"; pfx.write_bytes(pfx_bytes)
     banco = Banco(tmp_path / "ui.db")
     e = banco.salvar_empresa(Empresa(
-        cnpj=CNPJ, razao="EMPRESA DE TESTE LTDA", ie="255000000", logradouro="RUA DOS EXEMPLOS", numero="100",
+        cnpj=CNPJ, razao="EMPRESA DE TESTE LTDA", ie="255000006", logradouro="RUA DOS EXEMPLOS", numero="100",
         bairro="CENTRO", c_mun="4205407", municipio="Florianopolis", cep="88010000", fone="4833334444",
         email="teste@exemplo.com"))
     cofre.adicionar_a_empresa(banco, e, pfx, SENHA, principal=True)
@@ -184,10 +184,10 @@ def test_cadastro_de_empresa_e_produto(janela, monkeypatch):
     from nfe_sc.banco import Produto
     from nfe_sc.interface.dialogo_empresa import DialogoEmpresa
     d = DialogoEmpresa(janela.banco, janela._empresa_atual(), janela)
-    d.ie.setText("255.111.222"); d.fantasia.setText("TESTE")
+    d.ie.setText("255.111.223"); d.fantasia.setText("TESTE")
     d._salvar()
     e = janela.banco.empresa_por_cnpj(CNPJ)
-    assert (e.ie, e.fantasia, e.c_mun, e.uf) == ("255111222", "TESTE", "4205407", "SC")
+    assert (e.ie, e.fantasia, e.c_mun, e.uf) == ("255111223", "TESTE", "4205407", "SC")
     assert len(janela.banco.certificados(e.id)) == 1
     janela.banco.salvar_produto(Produto(codigo="CAM-1", descricao="Camiseta", ncm="61091000", valor_unit="59.90"))
     janela.aba_cadastros.recarregar()
@@ -425,3 +425,14 @@ def test_aba_notas_pede_o_endereco_do_site_na_primeira_vez(janela, monkeypatch):
     esperar()
     assert pedidos == [("https://loja.exemplo.com.br", "codigo-de-teste")]
     assert site.configuracao(janela._empresa_atual()) == pedidos[0]
+
+
+def test_cadastro_guarda_os_dados_do_simples(janela):
+    from nfe_sc.interface.dialogo_empresa import DialogoEmpresa
+    e = janela._empresa_atual()
+    d = DialogoEmpresa(janela.banco, e, janela)
+    assert d.ativ_sn.currentData() == "01"                      # padrão: revenda/venda de mercadoria
+    d.ativ_sn.setCurrentIndex(d.ativ_sn.findData("")); d.p_ibs.setText(" 0,5 "); d.p_cbs.setText("1,2")
+    d._salvar()
+    g = janela.banco.empresa(e.id)
+    assert (g.c_ativ_sn, g.p_ibs_sn, g.p_cbs_sn) == ("", "0,5", "1,2")

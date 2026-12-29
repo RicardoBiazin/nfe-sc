@@ -12,7 +12,7 @@ intermediário e sem mensalidade.
 | **Documento** | NF-e modelo 55, leiaute 4.00 (XSD oficial), assinatura XMLDSig RSA-SHA1 |
 | **Onde envia** | SVRS (SEFAZ Virtual do RS), que autoriza a NF-e de Santa Catarina; SOAP 1.2 com o A1 |
 | **Regime** | Simples Nacional (CRT 1) e MEI (CRT 4). Excesso de sublimite (CRT 2) e regime normal não são emitidos |
-| **Impostos** | ICMS por CSOSN (101, 102, 103, 300, 400, 500); PIS/COFINS "outras operações" zerados |
+| **Impostos** | ICMS por CSOSN (101, 102, 103, 300, 400, 500); PIS/COFINS "outras operações" zerados; atividade do Simples (`cAtivSN`) e, a partir de 2027, IBS e CBS do Simples (`gTribSN`) |
 | **Licença** | [AGPL-3.0](LICENSE) |
 
 ## O que faz
@@ -21,6 +21,7 @@ intermediário e sem mensalidade.
   cartão, boleto…), presença do comprador, intermediador (marketplace) e informações complementares.
 - Venda para consumidor final ou, se o cliente é contribuinte do ICMS, para revenda (desmarque *Consumidor final*).
 - CFOP sugerido pelo destino e pelo tipo (revenda 5102/6102/6108; produção própria 5101/6101/6107).
+- Confere antes de enviar o CPF, o CNPJ (inclusive o alfanumérico) e a inscrição estadual pela regra da UF.
 - **Consultar CNPJ** (Receita) e **CEP** para preencher o destinatário; cadastro de clientes e produtos.
 - **Notas recebidas (compras)**: *Sincronizar recebidas* baixa da SEFAZ as NF-e em que a sua empresa é
   destinatária (resumo); *Ciência e baixar XML* registra a ciência da operação e traz o XML e o DANFE. A SEFAZ só
@@ -45,6 +46,7 @@ intermediário e sem mensalidade.
    (não precisa instalar Python).
 2. **Nova empresa**: CNPJ (o botão busca os dados na Receita), **inscrição estadual de SC**, regime,
    endereço e o **certificado A1 (.pfx)** da empresa. A senha vai para o Cofre de Credenciais do Windows.
+   Na aba **IBS e CBS** ficam a atividade no Simples e as alíquotas efetivas (deixe em branco até o contador informar).
 3. Se a empresa já emitia NF-e por outro sistema, ajuste o **Próximo nº da NF-e** (e a série) em *Configurar empresa*: número repetido volta como rejeição 539.
 4. Comece em **Homologação** (ambiente de testes da SEFAZ, sem valor fiscal). A NF-e de teste sai com o
    aviso "sem valor fiscal" no nome do destinatário e no primeiro item.
@@ -67,9 +69,10 @@ intermediário e sem mensalidade.
 Sem regime normal nem excesso de sublimite do Simples (CST, DIFAL, FCP, IPI), sem NFC-e (cupom), sem contingência (se a SEFAZ estiver fora,
 tente depois), sem complementar/ajuste (a devolução de venda a consumidor existe desde a 0.4.0: "Nota de devolução" na
 aba Notas), sem e-mail automático ao cliente, sem grupos
-específicos (exportação, combustíveis, medicamentos…). O grupo de IBS/CBS da reforma tributária não é
-enviado (opcional no leiaute, dispensado para o Simples Nacional em 2026, conforme a nota técnica vigente;
-confirme com o contador).
+específicos (exportação, combustíveis, medicamentos…). Do IBS e da CBS da reforma tributária o programa envia só o
+grupo do Simples Nacional sem regime regular (`gTribSN`, CST 000, classificação 000001), a partir de 01/01/2027 e com as
+alíquotas preenchidas; regime regular de IBS/CBS, outras classificações e o Imposto Seletivo não são emitidos.
+Confirme com o contador.
 
 ## Desenvolvimento
 
@@ -89,4 +92,6 @@ Python: a cadeia está em `recursos/cadeia_icp_brasil.pem`.
 
 - Esquemas XSD da NF-e: pacote público da SEFAZ, via [nfelib](https://github.com/akretion/nfelib).
 - DANFE: [BrazilFiscalReport](https://github.com/Engenere/BrazilFiscalReport) (LGPL-3.0).
+- Conferência da inscrição estadual (`nfe_sc/ie.py`) e alguns casos de teste: tradução do
+  [rustnf](https://github.com/Admnwk/rustnf) (MPL-2.0).
 - Criado por [Ricardo Biazin](https://biazin.com.br/).

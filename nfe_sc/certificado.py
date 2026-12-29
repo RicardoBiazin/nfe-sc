@@ -48,8 +48,9 @@ def _documento_icp(cert: x509.Certificate) -> tuple[str, str]:
         for nome in san.get_values_for_type(x509.OtherName):
             texto = nome.value.decode("latin-1", "ignore")
             digitos = re.sub(r"\D", "", texto)
-            if nome.type_id == OID_CNPJ and len(digitos) >= 14:
-                return "CNPJ", digitos[-14:]
+            limpo = re.sub(r"[^0-9A-Z]", "", texto)          # CNPJ alfanumérico: 12 letras/números + 2 dígitos
+            if nome.type_id == OID_CNPJ and re.search(r"[0-9A-Z]{12}[0-9]{2}$", limpo):
+                return "CNPJ", limpo[-14:]
             if nome.type_id == OID_CPF_PF and len(digitos) >= 19:
                 # dtNasc(8) + CPF(11) + NIS(11) + RG...
                 return "CPF", digitos[8:19]
@@ -57,7 +58,7 @@ def _documento_icp(cert: x509.Certificate) -> tuple[str, str]:
         pass
     cn = cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
     if cn:
-        m = re.search(r":(\d{14}|\d{11})\s*$", cn[0].value)
+        m = re.search(r":([0-9A-Z]{12}[0-9]{2}|[0-9]{11})\s*$", cn[0].value)
         if m:
             num = m.group(1)
             return ("CNPJ" if len(num) == 14 else "CPF"), num

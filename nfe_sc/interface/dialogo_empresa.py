@@ -9,8 +9,9 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
 from .. import cofre, consultas, regras
 from ..banco import Banco, Empresa
 from ..certificado import SenhaCertificadoIncorreta
-from ..chave import cnpj_valido, so_digitos
+from ..chave import cnpj_valido, limpar_doc, so_digitos
 from ..config import AMBIENTES
+from ..modelos import ATIVIDADES_SN
 from ..tabelas import municipios_da_uf, nome_municipio
 from .comum import em_segundo_plano, mostrar_erro
 
@@ -38,7 +39,7 @@ class DialogoEmpresa(QDialog):
 
         # ---- identificação
         w = QWidget(); f = QFormLayout(w)
-        self.cnpj = QLineEdit(self.e.cnpj); self.cnpj.setPlaceholderText("só números")
+        self.cnpj = QLineEdit(self.e.cnpj); self.cnpj.setPlaceholderText("14 posições, sem pontos")
         self.cnpj.setReadOnly(bool(self.e.id))
         bt_cnpj = QPushButton("Buscar dados do CNPJ")
         bt_cnpj.setToolTip("Preenche razão social, endereço e contato na base pública da Receita")
@@ -96,6 +97,22 @@ class DialogoEmpresa(QDialog):
         f.addRow("Município (SC)", self.municipio)
         abas.addTab(w, "Endereço")
 
+        # ---- Simples Nacional na reforma (NT 2026.005)
+        w = QWidget(); f = QFormLayout(w)
+        self.ativ_sn = combo(list(ATIVIDADES_SN.items()), self.e.c_ativ_sn)
+        self.p_ibs = QLineEdit(self.e.p_ibs_sn); self.p_ibs.setPlaceholderText("em branco até o contador informar")
+        self.p_cbs = QLineEdit(self.e.p_cbs_sn); self.p_cbs.setPlaceholderText("em branco até o contador informar")
+        f.addRow("Atividade no Simples (cAtivSN)", self.ativ_sn)
+        f.addRow("Alíquota efetiva do IBS (%)", self.p_ibs)
+        f.addRow("Alíquota efetiva da CBS (%)", self.p_cbs)
+        aviso = QLabel("Vale só para o Simples Nacional (CRT 1). A atividade vai em cada item da nota. Com as duas "
+                       "alíquotas preenchidas, as notas emitidas a partir de 01/01/2027 levam também o IBS e a CBS do "
+                       "Simples (CST 000, classificação 000001). Os percentuais dependem da faixa da empresa: "
+                       "pergunte ao contador.")
+        aviso.setWordWrap(True)
+        f.addRow(aviso)
+        abas.addTab(w, "IBS e CBS")
+
         # ---- certificado
         w = QWidget(); v = QVBoxLayout(w)
         v.addWidget(QLabel("Certificado digital A1 (.pfx) do CNPJ da empresa. A senha fica no Cofre de "
@@ -127,7 +144,7 @@ class DialogoEmpresa(QDialog):
 
     # ------------------------------------------------------------ consultas
     def _buscar_cnpj(self):
-        cnpj = so_digitos(self.cnpj.text())
+        cnpj = limpar_doc(self.cnpj.text())
         if not cnpj_valido(cnpj):
             QMessageBox.warning(self, "CNPJ", "Digite um CNPJ válido (14 dígitos).")
             return
@@ -188,7 +205,7 @@ class DialogoEmpresa(QDialog):
         """Importar certificado exige a empresa já gravada (o certificado fica ligado a ela)."""
         if self.e.id:
             return True
-        cnpj = so_digitos(self.cnpj.text())
+        cnpj = limpar_doc(self.cnpj.text())
         if not cnpj_valido(cnpj):
             QMessageBox.warning(self, "Empresa", "Informe um CNPJ válido antes de importar o certificado.")
             return False
@@ -235,7 +252,7 @@ class DialogoEmpresa(QDialog):
     # ------------------------------------------------------------ salvar
     def _coletar(self) -> Empresa:
         e = Empresa(**{**self.e.__dict__})
-        e.cnpj = so_digitos(self.cnpj.text())
+        e.cnpj = limpar_doc(self.cnpj.text())
         e.razao = self.razao.text().strip(); e.fantasia = self.fantasia.text().strip()
         e.ie = so_digitos(self.ie.text()); e.im = self.im.text().strip()
         e.crt = self.crt.currentData(); e.serie = str(self.serie.value())
@@ -246,12 +263,18 @@ class DialogoEmpresa(QDialog):
         e.numero = self.numero.text().strip(); e.complemento = self.complemento.text().strip()
         e.bairro = self.bairro.text().strip()
         e.c_mun = self.municipio.currentData(); e.municipio = nome_municipio(e.c_mun); e.uf = "SC"
+        e.c_ativ_sn = self.ativ_sn.currentData()
+        e.p_ibs_sn = self.p_ibs.text().strip(); e.p_cbs_sn = self.p_cbs.text().strip()
         return e
 
     def _salvar(self):
         e = self._coletar()
         if not cnpj_valido(e.cnpj):
             QMessageBox.warning(self, "Empresa", "CNPJ inválido.")
+            return
+        erros = regras.validar_simples(e)
+        if erros:
+            QMessageBox.warning(self, "IBS e CBS", "\n".join(erros))
             return
         if e.ambiente == "producao" and (not self.e.id or self.e.ambiente != "producao"):
             if QMessageBox.question(

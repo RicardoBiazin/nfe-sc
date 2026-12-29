@@ -5,7 +5,7 @@ import datetime as dt
 
 from lxml import etree
 
-from .chave import so_digitos
+from .chave import limpar_doc
 from .config import COD_UF, NS_NFE, VERSAO_LEIAUTE
 from .xml_nfe import limpar_texto
 
@@ -75,7 +75,7 @@ def evento(tp_amb: str, cnpj: str, chave: str, tipo: str, n_seq: int, descricao:
     inf = _el(ev, "infEvento", Id=f"ID{tipo}{chave}{n_seq:02d}")
     _el(inf, "cOrgao", c_orgao)
     _el(inf, "tpAmb", tp_amb)
-    _el(inf, "CNPJ", so_digitos(cnpj))
+    _el(inf, "CNPJ", limpar_doc(cnpj))
     _el(inf, "chNFe", chave)
     _el(inf, "dhEvento", _dh_evento(agora))
     _el(inf, "tpEvento", tipo)
@@ -107,14 +107,14 @@ def ciencia_da_operacao(tp_amb: str, cnpj_destinatario: str, chave: str, n_seq: 
 
 def distribuicao_nsu(tp_amb: str, cnpj: str, ult_nsu: int) -> etree._Element:
     r = _raiz("distDFeInt", "1.01")
-    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", so_digitos(cnpj))
+    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", limpar_doc(cnpj))
     _el(_el(r, "distNSU"), "ultNSU", f"{ult_nsu:015d}")
     return r
 
 
 def distribuicao_chave(tp_amb: str, cnpj: str, chave: str) -> etree._Element:
     r = _raiz("distDFeInt", "1.01")
-    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", so_digitos(cnpj))
+    _el(r, "tpAmb", tp_amb); _el(r, "cUFAutor", COD_UF); _el(r, "CNPJ", limpar_doc(cnpj))
     _el(_el(r, "consChNFe"), "chNFe", chave)
     return r
 
@@ -122,7 +122,7 @@ def distribuicao_chave(tp_amb: str, cnpj: str, chave: str) -> etree._Element:
 def inutilizacao(tp_amb: str, cnpj: str, serie: int, n_ini: int, n_fin: int, justificativa: str,
                  ano: int | None = None) -> etree._Element:
     ano2 = f"{(ano or dt.date.today().year) % 100:02d}"
-    cnpj = so_digitos(cnpj)
+    cnpj = limpar_doc(cnpj)
     r = _raiz("inutNFe")
     inf = _el(r, "infInut", Id=f"ID{COD_UF}{ano2}{cnpj}55{serie:03d}{n_ini:09d}{n_fin:09d}")
     _el(inf, "tpAmb", tp_amb); _el(inf, "xServ", "INUTILIZAR"); _el(inf, "cUF", COD_UF)

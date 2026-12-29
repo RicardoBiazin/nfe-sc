@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QG
 
 from .. import consultas
 from ..banco import Banco, Cliente, Empresa
-from ..chave import cnpj_valido, cpf_valido, so_digitos
+from ..chave import cnpj_valido, cpf_valido, limpar_doc, so_digitos
 from ..modelos import (IND_IE_DEST, MEIOS_PAGAMENTO, MODALIDADES_FRETE, PRESENCAS, DadosNota, Destinatario,
                        Item, Pagamento, Transporte, q2)
 from ..regras import destino
@@ -194,7 +194,7 @@ class AbaEmitir(QWidget):
             self._preencher_cliente(c)
 
     def _preencher_cliente(self, c: Cliente):
-        self.doc.setText(c.documento); self.nome.setText(c.nome); self._doc_dos_dados = so_digitos(c.documento)
+        self.doc.setText(c.documento); self.nome.setText(c.nome); self._doc_dos_dados = limpar_doc(c.documento)
         self.ind_ie.setCurrentIndex(max(self.ind_ie.findData(c.ind_ie_dest), 0)); self.ie.setText(c.ie)
         self.cep.setText(c.cep); self._cep_consultado = so_digitos(c.cep)
         self.logradouro.setText(c.logradouro); self.numero.setText(c.numero)
@@ -220,7 +220,7 @@ class AbaEmitir(QWidget):
         self.ind_ie.setCurrentIndex(self.ind_ie.findData("9"))
 
     def _doc_alterado(self):
-        doc = so_digitos(self.doc.text())
+        doc = limpar_doc(self.doc.text())
         if cpf_valido(doc) or cnpj_valido(doc):
             # Outra pessoa: o nome e o endereço da anterior não podem ficar (a SEFAZ não confere CPF com nome).
             if self._doc_dos_dados and doc != self._doc_dos_dados:
@@ -236,7 +236,7 @@ class AbaEmitir(QWidget):
             self._consultar_cnpj(False)
 
     def _consultar_cnpj(self, forcar: bool):
-        doc = so_digitos(self.doc.text())
+        doc = limpar_doc(self.doc.text())
         if len(doc) != 14:
             if forcar:
                 self.aviso_consulta.setText("Digite um CNPJ (14 dígitos). CPF não tem consulta pública.")
@@ -246,7 +246,7 @@ class AbaEmitir(QWidget):
                          lambda e: self.aviso_consulta.setText(str(e).splitlines()[0] if forcar else ""))
 
     def _preencher_cnpj(self, c):
-        if c.documento != so_digitos(self.doc.text()):       # trocaram o CNPJ enquanto a consulta ia e voltava
+        if c.documento != limpar_doc(self.doc.text()):       # trocaram o CNPJ enquanto a consulta ia e voltava
             return
         self._doc_dos_dados = c.documento
         self.nome.setText(c.nome); self.fone.setText(self.fone.text() or c.fone)
@@ -345,7 +345,7 @@ class AbaEmitir(QWidget):
     # ------------------------------------------------------------ coleta
     def _destinatario(self) -> Destinatario:
         return Destinatario(
-            documento=so_digitos(self.doc.text()), nome=self.nome.text().strip(),
+            documento=limpar_doc(self.doc.text()), nome=self.nome.text().strip(),
             ind_ie_dest=self.ind_ie.currentData(), ie=so_digitos(self.ie.text()),
             logradouro=self.logradouro.text().strip(), numero=self.numero.text().strip(),
             complemento=self.complemento.text().strip(), bairro=self.bairro.text().strip(),
@@ -359,9 +359,9 @@ class AbaEmitir(QWidget):
             destinatario=self._destinatario(), itens=itens, natureza=self.natureza.text().strip(),
             ind_pres=self.presenca.currentData(),
             ind_intermed="1" if self.marketplace.isChecked() else "0",
-            intermediador_cnpj=so_digitos(self.interm_cnpj.text()), intermediador_id=self.interm_id.text().strip(),
+            intermediador_cnpj=limpar_doc(self.interm_cnpj.text()), intermediador_id=self.interm_id.text().strip(),
             transporte=Transporte(modalidade=self.modalidade.currentData(), nome=self.transp_nome.text().strip(),
-                                  documento=so_digitos(self.transp_doc.text())),
+                                  documento=limpar_doc(self.transp_doc.text())),
             info_complementar=self.info.toPlainText().strip(),
             ind_final="1" if self.consumidor_final.isChecked() else "0")
         total = dados.totais()["vNF"]
@@ -428,7 +428,7 @@ class AbaEmitir(QWidget):
 
     # ------------------------------------------------------------ ações
     def _guardar_cliente(self, d: Destinatario):
-        if self.guardar_cliente.isChecked() and so_digitos(d.documento):
+        if self.guardar_cliente.isChecked() and limpar_doc(d.documento):
             self.banco.salvar_cliente(Cliente(**dataclasses.asdict(d)))
             self.atualizar_clientes()
 

@@ -14,7 +14,7 @@ from lxml import etree
 
 from . import VERSAO
 from .banco import Empresa
-from .chave import montar_chave, novo_c_nf, so_digitos
+from .chave import limpar_doc, montar_chave, novo_c_nf, so_digitos
 from .config import COD_UF, NS_NFE, VERSAO_LEIAUTE
 from .modelos import ZERO, DadosNota, Item, Pagamento, q2
 from .regras import destino, responsavel_tecnico
@@ -120,7 +120,24 @@ def _icms(imposto, item: Item):
         raise ValueError(f"CSOSN {c} não suportado.")
 
 
-def _item(inf, n: int, item: Item, homologacao: bool):
+# NT 2025.002/2026.005: no Simples sem regime regular o item leva CST, classificação e só o grupo gTribSN.
+CST_IBSCBS, CLASS_TRIB = "000", "000001"              # tributação integral
+INICIO_TRIB_SN = dt.date(2027, 1, 1)                   # LC 214/2025: o Simples entra no IBS e na CBS em 2027
+
+
+def aliquotas_sn(empresa: Empresa, dados: DadosNota, emissao: dt.datetime) -> tuple[Decimal, Decimal] | None:
+    """(pIBSSN, pCBSSN) quando a nota deve levar o grupo do IBS/CBS do Simples; senão None."""
+    if empresa.crt != "1" or not empresa.p_ibs_sn.strip() or not empresa.p_cbs_sn.strip():
+        return None
+    if emissao.date() < INICIO_TRIB_SN:
+        return None
+    # Devolução de venda anterior a 2027: a nota de origem não tinha o grupo (NT 2026.005, seção 2.4: espelho).
+    if dados.finalidade == "4" and any(limpar_doc(r)[2:6] < "2701" for r in dados.referencias):
+        return None
+    return Decimal(empresa.p_ibs_sn.replace(",", ".")), Decimal(empresa.p_cbs_sn.replace(",", "."))
+
+
+def _item(inf, n: int, item: Item, homologacao: bool, c_ativ_sn: str, sn: tuple[Decimal, Decimal] | None):
     det = E(inf, "det", nItem=str(n))
     prod = E(det, "prod")
     E(prod, "cProd", _texto(item.codigo, 60))
@@ -145,12 +162,23 @@ def _item(inf, n: int, item: Item, homologacao: bool):
         if valor:
             E(prod, tag, d2(valor))
     E(prod, "indTot", "1")
+    if c_ativ_sn:
+        E(prod, "cAtivSN", c_ativ_sn)
     imposto = E(det, "imposto")
     _icms(imposto, item)
     pis = E(E(imposto, "PIS"), "PISOutr")
     E(pis, "CST", "49"); E(pis, "vBC", "0.00"); E(pis, "pPIS", "0.0000"); E(pis, "vPIS", "0.00")
     cof = E(E(imposto, "COFINS"), "COFINSOutr")
     E(cof, "CST", "49"); E(cof, "vBC", "0.00"); E(cof, "pCOFINS", "0.0000"); E(cof, "vCOFINS", "0.00")
+    if sn:
+        ib = E(imposto, "IBSCBS")
+        E(ib, "CST", CST_IBSCBS); E(ib, "cClassTrib", CLASS_TRIB)
+        trib = E(ib, "gTribSN")
+        for grupo, aliquota in (("IBSSN", sn[0]), ("CBSSN", sn[1])):
+            g = E(trib, f"g{grupo}")
+            E(g, f"p{grupo}", d4(aliquota))
+            E(g, f"v{grupo}", d2(item.valor_total * aliquota / 100))
+        E(det, "vItem", d2(item.valor_total))
 
 
 def _pagamentos(inf, dados: DadosNota, v_nf: Decimal):
@@ -178,7 +206,7 @@ def _transporte(inf, dados: DadosNota):
     E(transp, "modFrete", t.modalidade)
     if t.modalidade != "9" and _texto(t.nome, 60):
         tr = E(transp, "transporta")
-        doc = so_digitos(t.documento)
+        doc = limpar_doc(t.documento)
         if len(doc) == 14:
             E(tr, "CNPJ", doc)
         elif len(doc) == 11:
@@ -211,7 +239,7 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
         agora = agora.astimezone()
     c_nf = c_nf or novo_c_nf(n_nf)
     serie = int(empresa.serie)
-    chave = montar_chave(COD_UF, agora.strftime("%y%m"), so_digitos(empresa.cnpj), "55", serie, n_nf,
+    chave = montar_chave(COD_UF, agora.strftime("%y%m"), limpar_doc(empresa.cnpj), "55", serie, n_nf,
                          "1", c_nf)
     dest = dados.destinatario
     id_dest = destino(empresa, dest)
@@ -243,10 +271,10 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     E(ide, "procEmi", "0")
     E(ide, "verProc", f"NFe_SC {VERSAO}")
     for ref in dados.referencias:          # no XSD, NFref vem depois de verProc (e de dhCont/xJust)
-        E(E(ide, "NFref"), "refNFe", so_digitos(ref))
+        E(E(ide, "NFref"), "refNFe", limpar_doc(ref))
 
     emit = E(inf, "emit")
-    E(emit, "CNPJ", so_digitos(empresa.cnpj))
+    E(emit, "CNPJ", limpar_doc(empresa.cnpj))
     E(emit, "xNome", _texto(empresa.razao, 60))
     _opcional(emit, "xFant", empresa.fantasia, 60)
     _endereco(emit, "enderEmit", empresa.logradouro, empresa.numero, empresa.complemento,
@@ -256,7 +284,7 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
     E(emit, "CRT", empresa.crt)
 
     d = E(inf, "dest")
-    doc = so_digitos(dest.documento)
+    doc = limpar_doc(dest.documento)
     E(d, "CNPJ" if len(doc) == 14 else "CPF", doc)
     E(d, "xNome", AVISO_HOMOLOG_DEST if homologacao else _texto(dest.nome, 60))
     _endereco(d, "enderDest", dest.logradouro, dest.numero, dest.complemento, dest.bairro,
@@ -266,10 +294,13 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
         E(d, "IE", so_digitos(dest.ie))
     _opcional(d, "email", dest.email, 60)
 
+    c_ativ_sn = empresa.c_ativ_sn if empresa.crt == "1" else ""     # o MEI (CRT 4) não informa
+    sn = aliquotas_sn(empresa, dados, agora)
     for n, item in enumerate(dados.itens, 1):
-        _item(inf, n, item, homologacao)
+        _item(inf, n, item, homologacao, c_ativ_sn, sn)
 
-    total = E(E(inf, "total"), "ICMSTot")
+    bloco_total = E(inf, "total")
+    total = E(bloco_total, "ICMSTot")
     for tag in ("vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"):
         E(total, tag, "0.00")
     E(total, "vProd", d2(totais["vProd"]))
@@ -280,13 +311,20 @@ def montar_nfe(empresa: Empresa, dados: DadosNota, n_nf: int, tp_amb: str,
         E(total, tag, "0.00")
     E(total, "vOutro", d2(totais["vOutro"]))
     E(total, "vNF", d2(totais["vNF"]))
+    if sn:
+        ibs_cbs = E(bloco_total, "IBSCBSTot")
+        E(ibs_cbs, "vBCIBSCBS", "0.00")                # sem gIBSCBS nos itens: a base é zero
+        trib = E(ibs_cbs, "gTribSN")
+        for tag, aliquota in (("vIBSSN", sn[0]), ("vCBSSN", sn[1])):
+            E(trib, tag, d2(sum((q2(i.valor_total * aliquota / 100) for i in dados.itens), ZERO)))
+        E(bloco_total, "vNFTot", d2(totais["vNF"]))    # no Simples o IBS e a CBS vão por dentro do preço
 
     _transporte(inf, dados)
     _pagamentos(inf, dados, totais["vNF"])
 
     if dados.ind_pres in ("2", "3", "4", "9") and dados.ind_intermed == "1":
         im = E(inf, "infIntermed")
-        E(im, "CNPJ", so_digitos(dados.intermediador_cnpj))
+        E(im, "CNPJ", limpar_doc(dados.intermediador_cnpj))
         E(im, "idCadIntTran", _texto(dados.intermediador_id, 60) or "NAO INFORMADO")
 
     texto = [TEXTO_SIMPLES]

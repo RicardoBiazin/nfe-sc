@@ -62,7 +62,7 @@ def banco(tmp_path):
 def empresa(banco):
     from nfe_sc.banco import Empresa
     return banco.salvar_empresa(Empresa(
-        cnpj=CNPJ, razao="EMPRESA DE TESTE LTDA", fantasia="TESTE", ie="255000000", crt="1",
+        cnpj=CNPJ, razao="EMPRESA DE TESTE LTDA", fantasia="TESTE", ie="255000006", crt="1",
         logradouro="RUA DOS EXEMPLOS", numero="100", bairro="CENTRO", c_mun="4205407",
         municipio="Florianopolis", uf="SC", cep="88010000", fone="4833334444",
         email="teste@exemplo.com", serie="1", ambiente="homologacao"))
